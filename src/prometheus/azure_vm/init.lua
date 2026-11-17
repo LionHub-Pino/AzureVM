@@ -56,7 +56,7 @@ function AzureVM.compile(source_code, options)
     -- 4. Encode with polymorphic opcodes and rolling keystream
     local seed = options.Seed or Seed.random()
     local encoder = Encoder.new(seed)
-    local encoded_root = encoder:encode_prototype(root_proto)
+    local encoded_root = encoder:encode_prototype(root_proto, options)
 
     -- 5. Generate compact or formatted AzureVM output (version-aware)
     local vm_script = Generator.emit(encoded_root, encoder, {
@@ -67,6 +67,11 @@ function AzureVM.compile(source_code, options)
         RuntimeChecks = options.RuntimeChecks,
         InitializationRetries = options.InitializationRetries,
         Header = options.Header,
+        MacroFusion = options.MacroFusion,
+        TailCallChain = options.TailCallChain,
+        SilentPoisoning = options.SilentPoisoning,
+        RobloxAntiTamper = options.RobloxAntiTamper,
+        NumVariants = options.NumVariants,
     })
 
     return vm_script

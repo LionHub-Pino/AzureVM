@@ -336,24 +336,46 @@ function Encoder.new(seed)
     local rng = make_prng(seed, 0)
     self._rng = rng
 
-    -- Dynamic Multi-Handler Opcode Scrambling (0..37 mapped to 2 unique variants in 1..250)
-    local used = {}
+    -- Dynamic Multi-Handler Opcode Scrambling (0..63 mapped across polymorphic variants in 1..250)
+    -- Map 1 and Map 2 are strictly disjoint in 1..250 to ensure reverse lookup unambiguous
+    local used_1_2 = {}
+    local used3 = {}
+    local used4 = {}
     self.opcode_map = {}
     self.reverse_op_map = {}
+    self.opcode_map1 = self.opcode_map
+    self.reverse_op_map1 = self.reverse_op_map
     self.opcode_map2 = {}
     self.reverse_op_map2 = {}
-    for op = 0, 37 do
+    self.opcode_map3 = {}
+    self.reverse_op_map3 = {}
+    self.opcode_map4 = {}
+    self.reverse_op_map4 = {}
+
+    for op = 0, 63 do
         local r1
-        repeat r1 = rng:range(1, 250) until not used[r1]
-        used[r1] = true
+        repeat r1 = rng:range(1, 250) until not used_1_2[r1]
+        used_1_2[r1] = true
         self.opcode_map[op] = r1
         self.reverse_op_map[r1] = op
 
         local r2
-        repeat r2 = rng:range(1, 250) until not used[r2]
-        used[r2] = true
+        repeat r2 = rng:range(1, 250) until not used_1_2[r2]
+        used_1_2[r2] = true
         self.opcode_map2[op] = r2
         self.reverse_op_map2[r2] = op
+
+        local r3
+        repeat r3 = rng:range(1, 250) until not used3[r3]
+        used3[r3] = true
+        self.opcode_map3[op] = r3
+        self.reverse_op_map3[r3] = op
+
+        local r4
+        repeat r4 = rng:range(1, 250) until not used4[r4]
+        used4[r4] = true
+        self.opcode_map4[op] = r4
+        self.reverse_op_map4[r4] = op
     end
 
     -- Legacy fields kept for encode_prototype whitebox compatibility
@@ -396,6 +418,42 @@ function Encoder.new(seed)
 
     self.sbox1, self.sbox1_inv = derive_sbox(self.blob_keys[1], self.blob_keys[2], self.blob_keys[3], self.blob_keys[4], self.bm[1])
     self.sbox2, self.sbox2_inv = derive_sbox(self.blob_keys[3], self.blob_keys[4], self.blob_keys[1], self.blob_keys[2], self.bm[3])
+
+    -- Keyed 2-Round Substitution-Permutation Network (SPN S-Box) for VM Opcode Dispatch
+    local function bit_xor_u8(a, b)
+        local p, c = 1, 0
+        while a > 0 or b > 0 do
+            local ra, rb = a % 2, b % 2
+            if ra ~= rb then c = c + p end
+            a = math.floor(a / 2)
+            b = math.floor(b / 2)
+            p = p * 2
+        end
+        return c
+    end
+
+    local spn_s1 = {}
+    for i = 0, 255 do spn_s1[i] = i end
+    hrng:shuffle(spn_s1)
+    local spn_s2 = {}
+    for i = 0, 255 do spn_s2[i] = i end
+    hrng:shuffle(spn_s2)
+    local rk1 = hrng:range(1, 255)
+    local rk2 = hrng:range(1, 255)
+
+    self.spn_sbox1 = spn_s1
+    self.spn_sbox2 = spn_s2
+    self.spn_rk1 = rk1
+    self.spn_rk2 = rk2
+
+    local spn_tbl = {}
+    for raw_op = 0, 255 do
+        local s1_val = spn_s1[raw_op]
+        local x1 = bit_xor_u8(s1_val, rk1)
+        local mid = (x1 + rk2) % 256
+        spn_tbl[raw_op] = spn_s2[mid]
+    end
+    self.spn_table = spn_tbl
 
     -- Polymorphic binary wire specification
     local tag_pool = {}
@@ -464,9 +522,148 @@ function Encoder:encrypt_string(str)
 end
 
 -- =====================================================================
+-- Peephole Optimizer pass for Macro-Opcode Fusion (Task 1)
+-- =====================================================================
+local function peephole_optimize(proto_instructions)
+    local n = #proto_instructions
+    if n < 2 then return proto_instructions end
+
+    -- Collect jump targets in original instruction stream
+    local is_jump_target = {}
+    for i, inst in ipairs(proto_instructions) do
+        local op = inst.op
+        if op == 22 or op == 31 or op == 32 then
+            local target = i + 1 + inst.sbx
+            is_jump_target[target] = true
+        end
+    end
+
+    local fused_list = {}
+    local old_to_new = {}
+    local orig_indices = {}
+    local i = 1
+
+    while i <= n do
+        local inst1 = proto_instructions[i]
+        local inst2 = (i < n) and proto_instructions[i + 1] or nil
+        local fused = nil
+
+        if inst2 and not is_jump_target[i + 1] then
+            -- Pattern 1: OP_GETGLOBAL (5) + OP_CALL (28) -> MACRO_GLOBAL_CALL (40)
+            if inst1.op == 5 and inst2.op == 28 and inst1.a == inst2.a
+               and inst1.bx < 512 and inst2.b < 32 and inst2.c < 16 then
+                fused = {
+                    op = 40,
+                    a = inst1.a,
+                    b = inst1.bx % 512,
+                    c = inst2.b * 16 + inst2.c,
+                    bx = (inst1.bx % 512) + (inst2.b * 16 + inst2.c) * 512,
+                    sbx = 0,
+                }
+            -- Pattern 3: OP_LOADK (1) + OP_SETTABLE (9) -> MACRO_STORE_CONST (42)
+            elseif inst1.op == 1 and inst2.op == 9 and inst2.c == inst1.a
+               and inst1.bx < 512 and inst2.b < 512 and inst2.a < 256 then
+                fused = {
+                    op = 42,
+                    a = inst2.a,
+                    b = inst2.b,
+                    c = inst1.bx % 512,
+                    bx = inst2.b + (inst1.bx % 512) * 512,
+                    sbx = 0,
+                }
+            -- Pattern 4: OP_MOVE (0) + OP_ADD/SUB/MUL (12, 13, 14) -> MACRO_MATH_FAST (43, 48, 49)
+            elseif inst1.op == 0 and (inst2.op >= 12 and inst2.op <= 14)
+               and inst1.a == inst2.a and inst2.b == inst1.a and inst1.b < 512 and inst2.c < 512 then
+                local mop = (inst2.op == 12) and 43 or ((inst2.op == 13) and 48 or 49)
+                fused = {
+                    op = mop,
+                    a = inst1.a,
+                    b = inst1.b,
+                    c = inst2.c,
+                    bx = inst1.b + inst2.c * 512,
+                    sbx = 0,
+                }
+            -- Pattern 5: OP_LOADK (1) + OP_RETURN (30) -> MACRO_RET_CONST (44)
+            elseif inst1.op == 1 and inst2.op == 30 and inst2.a == inst1.a and inst2.b == 2
+               and inst1.bx < 512 then
+                fused = {
+                    op = 44,
+                    a = inst1.a,
+                    b = inst1.bx % 512,
+                    c = 0,
+                    bx = inst1.bx % 512,
+                    sbx = 0,
+                }
+            -- Pattern 2: OP_EQ (23)/OP_LT (24)/OP_LE (25) + OP_JMP (22) -> MACRO_COND_BRANCH (41, 45, 46)
+            elseif (inst1.op == 23 or inst1.op == 24 or inst1.op == 25) and inst2.op == 22
+               and inst1.b < 512 and inst1.c < 512 and inst2.sbx >= -60 and inst2.sbx <= 60 then
+                local mop = (inst1.op == 23) and 41 or ((inst1.op == 24) and 45 or 46)
+                fused = {
+                    op = mop,
+                    a = ((inst2.sbx + 64) % 128) * 2 + (inst1.a % 2),
+                    b = inst1.b,
+                    c = inst1.c,
+                    bx = inst1.b + inst1.c * 512,
+                    sbx = inst2.sbx,
+                    _is_cond_branch = true,
+                }
+            end
+        end
+
+        if fused then
+            local new_idx = #fused_list + 1
+            fused_list[new_idx] = fused
+            orig_indices[new_idx] = i
+            old_to_new[i] = new_idx
+            old_to_new[i + 1] = new_idx
+            i = i + 2
+        else
+            local new_idx = #fused_list + 1
+            fused_list[new_idx] = {
+                op = inst1.op,
+                a = inst1.a,
+                b = inst1.b,
+                c = inst1.c,
+                bx = inst1.bx,
+                sbx = inst1.sbx,
+            }
+            orig_indices[new_idx] = i
+            old_to_new[i] = new_idx
+            i = i + 1
+        end
+    end
+    old_to_new[n + 1] = #fused_list + 1
+
+    -- Recalculate jumps
+    for new_idx, inst in ipairs(fused_list) do
+        local orig_i = orig_indices[new_idx]
+        local orig_inst = proto_instructions[orig_i]
+        if inst.op == 22 or inst.op == 31 or inst.op == 32 then
+            local orig_target = orig_i + 1 + orig_inst.sbx
+            local new_target = old_to_new[orig_target] or (#fused_list + 1)
+            local new_sbx = new_target - (new_idx + 1)
+            inst.sbx = new_sbx
+            inst.bx = (new_sbx + 131071) % 262144
+            inst.b = inst.bx % 512
+            inst.c = math.floor(inst.bx / 512) % 512
+        elseif inst._is_cond_branch then
+            local orig_target = (orig_i + 1) + 1 + inst.sbx
+            local new_target = old_to_new[orig_target] or (#fused_list + 1)
+            local new_sbx = new_target - (new_idx + 1)
+            local cond_inv = inst.a % 2
+            inst.a = ((new_sbx + 64) % 128) * 2 + cond_inv
+            inst.sbx = new_sbx
+        end
+    end
+
+    return fused_list
+end
+
+-- =====================================================================
 -- Encode prototype tree recursively
 -- =====================================================================
-function Encoder:encode_prototype(proto)
+function Encoder:encode_prototype(proto, options)
+    options = options or {}
     local layout_mode = self._rng:range(0, 2)
     local op_mul = 1 + self._rng:range(0, 127) * 2
     local op_add = self._rng:range(0, 255)
@@ -529,15 +726,32 @@ function Encoder:encode_prototype(proto)
     end
 
     -- Intermediate instructions (preserving chained-layout contract)
+    local raw_insts = proto.instructions or {}
+    if options.MacroFusion then
+        raw_insts = peephole_optimize(raw_insts)
+    end
+
+    local num_variants = options.NumVariants or 2
     local prev_enc = 0
-    for i, inst in ipairs(proto.instructions) do
+    for i, inst in ipairs(raw_insts) do
         local std_op = inst.op
-        local variant = ((i + prev_enc) % 2 == 0) and 1 or 2
-        local global_op = (variant == 1) and (self.opcode_map[std_op] or std_op) or (self.opcode_map2[std_op] or self.opcode_map[std_op] or std_op)
+        local variant = ((i + prev_enc) % num_variants) + 1
+        local global_op
+        if variant == 1 then
+            global_op = self.opcode_map[std_op] or std_op
+        elseif variant == 2 then
+            global_op = self.opcode_map2[std_op] or self.opcode_map[std_op] or std_op
+        elseif variant == 3 then
+            global_op = self.opcode_map3[std_op] or self.opcode_map[std_op] or std_op
+        else
+            global_op = self.opcode_map4[std_op] or self.opcode_map[std_op] or std_op
+        end
         local rand_op = (global_op * op_mul + op_add) % 256
         local a, b, c = inst.a, inst.b, inst.c
         if std_op == 1 or std_op == 5 or std_op == 7 or std_op == 36
-           or std_op == 22 or std_op == 31 or std_op == 32 then
+           or std_op == 22 or std_op == 31 or std_op == 32
+           or std_op == 40 or std_op == 42 or std_op == 43 or std_op == 44
+           or std_op == 48 or std_op == 49 then
             b = inst.bx % 512
             c = math.floor(inst.bx / 512) % 512
         end
@@ -559,7 +773,7 @@ function Encoder:encode_prototype(proto)
 
     -- Children
     for ci, child in pairs(proto.prototypes) do
-        encoded.ps[ci] = self:encode_prototype(child)
+        encoded.ps[ci] = self:encode_prototype(child, options)
     end
 
     return encoded

@@ -205,7 +205,18 @@ local presets = {
 			{ Name = "DeepControlFlowFlattening", Settings = { Threshold = 1.0, MinStatements = 3, ShuffleStates = true, OpaqueDispatch = true, MaxStates = 128 } },
 			{ Name = "SplitStrings", Settings = {} },
 			{ Name = "NumbersToExpressions", Settings = { NumberRepresentationMutation = true } },
-			{ Name = "AzureVM", Settings = { LuraphVersion = 15, DecoyDensity = 1.5, RuntimeChecks = true, InitializationRetries = 2 } },
+			{ Name = "AzureVM", Settings = {
+				LuraphVersion = 15,
+				DecoyDensity = 1.8,
+				RuntimeChecks = true,
+				InitializationRetries = 2,
+				MacroFusion = true,
+				KeyedSPN = true,
+				TailCallChain = true,
+				RobloxAntiTamper = true,
+				SilentPoisoning = true,
+				NumVariants = 2,
+			} },
 			{ Name = "SafeRetryWrapper", Settings = { RetryCount = 3 } },
 		},
 	},
@@ -294,8 +305,45 @@ local presets = {
 		PrettyPrint = false,
 		Seed = 0,
 		Steps = {
-			{ Name = "AzureVM", Settings = { LuraphVersion = 15, DecoyDensity = 1.8, RuntimeChecks = true, InitializationRetries = 2 } },
+			{ Name = "AzureVM", Settings = {
+				LuraphVersion = 15,
+				DecoyDensity = 1.8,
+				RuntimeChecks = true,
+				InitializationRetries = 2,
+				MacroFusion = true,
+				KeyedSPN = true,
+				TailCallChain = true,
+				RobloxAntiTamper = true,
+				SilentPoisoning = true,
+				NumVariants = 2,
+			} },
 			{ Name = "SafeRetryWrapper", Settings = { RetryCount = 3 } },
+		},
+	},
+
+	-- =====================================================================
+    -- Luraph15_2: Luraph v15.2 Parity (Macro Fusion, Keyed SPN, Decoy Matrix)
+	-- =====================================================================
+	["Luraph15_2"] = {
+		LuaVersion = "Lua51",
+		VarNamePrefix = "",
+		NameGenerator = "MangledShuffled",
+		PrettyPrint = false,
+		Seed = 0,
+		Steps = {
+			{ Name = "SplitStrings", Settings = {} },
+			{ Name = "NumbersToExpressions", Settings = { NumberRepresentationMutation = true } },
+			{ Name = "AzureVM", Settings = {
+				LuraphVersion = 15,
+				DecoyDensity = 1.5,
+				RuntimeChecks = true,
+				InitializationRetries = 2,
+				MacroFusion = true,
+				KeyedSPN = true,
+				RobloxAntiTamper = true,
+				SilentPoisoning = true,
+				NumVariants = 2,
+			} },
 		},
 	},
 
@@ -313,10 +361,9 @@ presets["Solid"] = presets["Strong"]
 presets["Shield"] = presets["Strong"]
 presets["Classic"] = presets["Luraph"]
 presets["Stealth"] = presets["Luraph14"]
-presets["Luraph15_2"] = presets["Luraph15"]
 presets["v15"] = presets["Luraph15"]
-presets["v15.2"] = presets["Luraph15"]
-presets["v15_2"] = presets["Luraph15"]
+presets["v15.2"] = presets["Luraph15_2"]
+presets["v15_2"] = presets["Luraph15_2"]
 presets["Hardcore"] = presets["AzureGod15"]
 presets["Armor"] = presets["AzureGod15"]
 presets["AzureGod15_2"] = presets["AzureGodUltra"]

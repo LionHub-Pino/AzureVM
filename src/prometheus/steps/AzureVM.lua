@@ -68,6 +68,36 @@ AzureVMStep.SettingsDescriptor = {
         type = "string",
         default = "",
         description = "Custom comment header prefix (e.g. Azure VM)"
+    },
+    MacroFusion = {
+        type = "boolean",
+        default = false,
+        description = "Enable Macro-Opcode peephole fusion pass"
+    },
+    KeyedSPN = {
+        type = "boolean",
+        default = true,
+        description = "Enable 2-round Keyed Substitution-Permutation Network S-Box dispatch"
+    },
+    TailCallChain = {
+        type = "boolean",
+        default = false,
+        description = "Enable Tail-Call Dispatch Chain (replaces while loop with mutual tail-calls)"
+    },
+    RobloxAntiTamper = {
+        type = "boolean",
+        default = false,
+        description = "Enable Roblox Luau metamethod and executor hook traps"
+    },
+    SilentPoisoning = {
+        type = "boolean",
+        default = false,
+        description = "Enable downstream silent data poisoning upon tamper detection"
+    },
+    NumVariants = {
+        type = "number",
+        default = 2,
+        description = "Number of polymorphic opcode variant maps (2 or 4)"
     }
 }
 
@@ -80,6 +110,12 @@ function AzureVMStep:init()
     if self.DecoyDensity == nil then self.DecoyDensity = 1.0 end
     if self.OpaquePredicates == nil then self.OpaquePredicates = true end
     if self.Header == nil then self.Header = "" end
+    if self.MacroFusion == nil then self.MacroFusion = false end
+    if self.KeyedSPN == nil then self.KeyedSPN = true end
+    if self.TailCallChain == nil then self.TailCallChain = false end
+    if self.RobloxAntiTamper == nil then self.RobloxAntiTamper = false end
+    if self.SilentPoisoning == nil then self.SilentPoisoning = false end
+    if self.NumVariants == nil then self.NumVariants = 2 end
 end
 
 function AzureVMStep:apply(ast, pipeline)
@@ -106,6 +142,12 @@ function AzureVMStep:apply(ast, pipeline)
         Compact = self.Compact,
         RuntimeChecks = self.RuntimeChecks,
         InitializationRetries = self.InitializationRetries,
+        MacroFusion = self.MacroFusion,
+        KeyedSPN = self.KeyedSPN,
+        TailCallChain = self.TailCallChain,
+        RobloxAntiTamper = self.RobloxAntiTamper,
+        SilentPoisoning = self.SilentPoisoning,
+        NumVariants = self.NumVariants,
     })
 
     pipeline.__azure_vm_result = vm_source

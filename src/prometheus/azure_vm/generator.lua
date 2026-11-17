@@ -238,14 +238,17 @@ function Generator.emit(encoded_root, encoder_instance, options)
     local O = {}
     local O2 = {}
     local used_ops = {}
-    for i = 0, 37 do
-        O[i] = op_map[i]
-        used_ops[op_map[i]] = true
+    for i = 0, 63 do
+        if op_map[i] then
+            O[i] = op_map[i]
+            used_ops[op_map[i]] = true
+        end
         if encoder_instance.opcode_map2 and encoder_instance.opcode_map2[i] then
             O2[i] = encoder_instance.opcode_map2[i]
             used_ops[O2[i]] = true
-        else
+        elseif op_map[i] then
             O2[i] = op_map[i]
+            used_ops[op_map[i]] = true
         end
     end
 
@@ -278,7 +281,7 @@ function Generator.emit(encoded_root, encoder_instance, options)
         "hl_i","hl_u","hl_q","hl_w","hl_s","hl_g","hl_n","hl_r","hl_l","hl_cb","hl_var","hl_pe","hl_e","hl_nk","hl_nw","hl_cbx","hl_o","hl_t","hl_p","hl_uv","hl_pb","hl_op",
         -- Close loop & checks
         "ctr","c_e","c_pe","c_k","c_w","c_op","c_a","c_b","c_c","c_bx","c_sbx","c_f","c_rf","c_tk","c_r","c_df","c_drf","c_dv",
-        "genv","c_can","c_k2","c_strmt","c_sa","c_sb","c_sab","c_ok","c_err","c_info","c_co","c_ef","c_tb","c_ok2","c_res","rok","hrok","magic_boot",
+        "genv","c_can","c_k2","c_strmt","c_sa","c_sb","c_sab","c_ok","c_err","c_info","c_co","c_ef","c_tb","c_ok2","c_res","rok","hrok","magic_boot","step",
     }
     for _, k in ipairs(var_keys) do V[k] = ng() end
 
@@ -707,12 +710,16 @@ local @@ASTV@@=(@@READP@@(@@BINV@@,1))
     -- === Polymorphic Dispatcher Topology with Dynamic S-Box (Keyed SPN) ===
     local disp_mode = gen_rng:range(0, 1)
     local split_thr = (disp_mode == 1) and gen_rng:range(80, 175) or nil
-    local dsp_sbox = {}
-    for i = 0, 255 do dsp_sbox[i] = i end
-    gen_rng:shuffle(dsp_sbox)
+    local dsp_sbox = encoder_instance.spn_table or {}
+    if not dsp_sbox[0] then
+        dsp_sbox = {}
+        for i = 0, 255 do dsp_sbox[i] = i end
+        gen_rng:shuffle(dsp_sbox)
+    end
     local dsp_sbox1 = {}
-    for i = 0, 255 do dsp_sbox1[i] = i end
-    gen_rng:shuffle(dsp_sbox1)
+    for i = 0, 255 do
+        dsp_sbox1[i] = (dsp_sbox[i] * 37 + 101) % 256
+    end
 
     local function disp_slot(op)
         if disp_mode == 0 then
@@ -807,7 +814,7 @@ local @@VPR@@=@@SETMT@@({},{__mode="k",__metatable=false})
 local @@VENV@@=@@SETMT@@({},{__mode="k",__metatable=false})
 local @@VUV@@=@@SETMT@@({},{__mode="k",__metatable=false})
 local @@TOKMT@@={__metatable=false}
-local @@OWNED@@=@@SETMT@@({},{__mode="k",__metatable=false})
+local @@OWNED@@=@@SETMT@@({},{__metatable=false})
 local @@POISON@@=0
 local @@CALL_CNT@@=0
 local @@ACTIVE_INS@@
@@ -938,15 +945,20 @@ local @@DACC@@=@@DACC_INIT@@
     local PR, ENV, UV = V.pr, V.env, V.upvals
     local HR, HA, HB, HC, HBX, HSBX = V.h_r, V.h_a, V.h_b, V.h_c, V.h_bx, V.h_sbx
     local RK_FN, KMOD_S = V.rk, "(131072*131072)"
+    local FL = V.floor
     local HI, HU, HQ, HW, HS, HG, HN, HR_L, HL, HCB, HVAR, HPE, HE, HNK, HNW, HCBX, HO, HT, HP, HUV, HPB, HOP =
         V.hl_i, V.hl_u, V.hl_q, V.hl_w, V.hl_s, V.hl_g, V.hl_n, V.hl_r, V.hl_l, V.hl_cb, V.hl_var,
         V.hl_pe, V.hl_e, V.hl_nk, V.hl_nw, V.hl_cbx, V.hl_o, V.hl_t, V.hl_p, V.hl_uv, V.hl_pb, V.hl_op
 
     local d_entries = {}
+    local handled_ops1 = {}
+    local handled_ops2 = {}
     local function add_h(op_idx, body)
+        handled_ops1[op_idx] = true
         d_entries[#d_entries + 1] = string.format("%s=function(%s)%s end", disp_slot(O[op_idx]), formal_params, body)
     end
     local function add_h2(op_idx, body)
+        handled_ops2[op_idx] = true
         d_entries[#d_entries + 1] = string.format("%s=function(%s)%s end", disp_slot(O2[op_idx]), formal_params, body)
     end
 
@@ -997,6 +1009,30 @@ local @@DACC@@=@@DACC_INIT@@
     add_h(37, string.format("local %s=(%s==0)and(%s-%s[%d])or(%s-1)for %s=1,%s do %s[%s+%s-1]=%s[%s[%d]+%s]end if %s==0 then %s=%s+%s-1 end",
         HN, HB, VLEN, PR, pkeys.np, HB, HI, HN, HR, HA, HI, VA, PR, pkeys.np, HI, HB, TOP, HA, HN))
 
+    -- Macro-Opcodes Variant 1 Handlers (Task 1 & Task 2)
+    add_h(40, string.format("local %s=%s[%s[%s]] %s[%s]=%s local %s=%s(%s/16) local %s=%s%%16 local %s={}local %s=(%s==0)and(%s-%s)or(%s-1)for %s=1,%s do %s[%s]=%s[%s+%s]end local %s=%s(%s[%s](%s(%s,1,%s)))local %s=%s[0]if %s==0 then %s=%s+%s-1 for %s=1,%s do %s[%s+%s-1]=%s[%s]end else for %s=1,%s-1 do %s[%s+%s-1]=%s[%s]end end",
+        HQ, ENV, K, HB, HR, HA, HQ,
+        HW, FL, HC, HS, HC,
+        HG, HN, HW, TOP, HA, HW, HI, HN, HG, HI, HR, HA, HI,
+        HR_L, PK, HR, HA, UPK, HG, HN,
+        HL, HR_L, HS, TOP, HA, HL, HI, HL, HR, HA, HI, HR_L, HI, HI, HS, HR, HA, HI, HR_L, HI))
+    add_h(41, string.format("local %s=%s(%s)local %s=%s(%s)local %s=%s(%s/2)-64 local %s=%s%%2 local %s=((%s==%s)==(%s~=0))and 1 or 0 %s=%s+%s*%s",
+        HQ, RK_FN, HB, HW, RK_FN, HC, HS, FL, HA, HI, HA, HL, HQ, HW, HI, PC, PC, HL, HS))
+    add_h(45, string.format("local %s=%s(%s)local %s=%s(%s)local %s=%s(%s/2)-64 local %s=%s%%2 local %s=((%s<%s)==(%s~=0))and 1 or 0 %s=%s+%s*%s",
+        HQ, RK_FN, HB, HW, RK_FN, HC, HS, FL, HA, HI, HA, HL, HQ, HW, HI, PC, PC, HL, HS))
+    add_h(46, string.format("local %s=%s(%s)local %s=%s(%s)local %s=%s(%s/2)-64 local %s=%s%%2 local %s=((%s<=%s)==(%s~=0))and 1 or 0 %s=%s+%s*%s",
+        HQ, RK_FN, HB, HW, RK_FN, HC, HS, FL, HA, HI, HA, HL, HQ, HW, HI, PC, PC, HL, HS))
+    add_h(42, string.format("local %s=%s(%s) %s[%s][%s]=%s[%s]",
+        HQ, RK_FN, HB, HR, HA, HQ, K, HC))
+    add_h(43, string.format("local %s=%s(%s) %s[%s]=%s[%s]+%s",
+        HW, RK_FN, HC, HR, HA, HR, HB, HW))
+    add_h(48, string.format("local %s=%s(%s) %s[%s]=%s[%s]-%s",
+        HW, RK_FN, HC, HR, HA, HR, HB, HW))
+    add_h(49, string.format("local %s=%s(%s) %s[%s]=%s[%s]*%s",
+        HW, RK_FN, HC, HR, HA, HR, HB, HW))
+    add_h(44, string.format("%s(0)if %s[%d]then for %s=1,#%s do %s[%s]=0 end end local %s=%s[%s] %s[%s]=%s return true,%s",
+        CL, PR, pkeys.rt, HI, INS, INS, HI, HW, K, HB, HR, HA, HW, HW))
+
     -- === Polymorphic Multi-Handler Variant 2 Handlers (O2) ===
     add_h2(0,  string.format("local %s=%s[%s] %s[%s]=%s", HQ, HR, HB, HR, HA, HQ))
     add_h2(1,  string.format("local %s=%s[%s] %s[%s]=%s", HQ, K, HBX, HR, HA, HQ))
@@ -1045,6 +1081,30 @@ local @@DACC@@=@@DACC_INIT@@
     add_h2(37, string.format("local %s=(%s==0)and(%s-%s[%d])or(%s-1)for %s=1,%s do %s[%s+%s-1]=%s[%s[%d]+%s]end if %s==0 then %s=%s+%s-1 end",
         HN, HB, VLEN, PR, pkeys.np, HB, HI, HN, HR, HA, HI, VA, PR, pkeys.np, HI, HB, TOP, HA, HN))
 
+    -- Macro-Opcodes Variant 2 Handlers (Task 1 & Task 2)
+    add_h2(40, string.format("local %s=%s[%s[%s]] %s[%s]=%s local %s=%s(%s/16) local %s=%s%%16 local %s={}local %s=(%s==0)and(%s-%s)or(%s-1)for %s=1,%s do %s[%s]=%s[%s+%s]end local %s=%s[%s]local %s=%s(%s(%s(%s,1,%s)))local %s=%s[0]if %s==0 then %s=%s+%s-1 for %s=1,%s do %s[%s+%s-1]=%s[%s]end else for %s=1,%s-1 do %s[%s+%s-1]=%s[%s]end end",
+        HQ, ENV, K, HB, HR, HA, HQ,
+        HW, FL, HC, HS, HC,
+        HG, HN, HW, TOP, HA, HW, HI, HN, HG, HI, HR, HA, HI,
+        HQ, HR, HA, HR_L, PK, HQ, UPK, HG, HN,
+        HL, HR_L, HS, TOP, HA, HL, HI, HL, HR, HA, HI, HR_L, HI, HI, HS, HR, HA, HI, HR_L, HI))
+    add_h2(41, string.format("local %s=%s(%s)local %s=%s(%s)local %s=%s(%s/2)-64 local %s=%s%%2 local %s=((%s==%s)==(%s~=0))and 1 or 0 %s=%s+%s*%s",
+        HQ, RK_FN, HB, HW, RK_FN, HC, HS, FL, HA, HI, HA, HL, HQ, HW, HI, PC, PC, HL, HS))
+    add_h2(45, string.format("local %s=%s(%s)local %s=%s(%s)local %s=%s(%s/2)-64 local %s=%s%%2 local %s=((%s<%s)==(%s~=0))and 1 or 0 %s=%s+%s*%s",
+        HQ, RK_FN, HB, HW, RK_FN, HC, HS, FL, HA, HI, HA, HL, HQ, HW, HI, PC, PC, HL, HS))
+    add_h2(46, string.format("local %s=%s(%s)local %s=%s(%s)local %s=%s(%s/2)-64 local %s=%s%%2 local %s=((%s<=%s)==(%s~=0))and 1 or 0 %s=%s+%s*%s",
+        HQ, RK_FN, HB, HW, RK_FN, HC, HS, FL, HA, HI, HA, HL, HQ, HW, HI, PC, PC, HL, HS))
+    add_h2(42, string.format("local %s=%s(%s)local %s=%s[%s] %s[%s][%s]=%s",
+        HQ, RK_FN, HB, HW, K, HC, HR, HA, HQ, HW))
+    add_h2(43, string.format("local %s=%s[%s]local %s=%s(%s) %s[%s]=%s+%s",
+        HQ, HR, HB, HW, RK_FN, HC, HR, HA, HQ, HW))
+    add_h2(48, string.format("local %s=%s[%s]local %s=%s(%s) %s[%s]=%s-%s",
+        HQ, HR, HB, HW, RK_FN, HC, HR, HA, HQ, HW))
+    add_h2(49, string.format("local %s=%s[%s]local %s=%s(%s) %s[%s]=%s*%s",
+        HQ, HR, HB, HW, RK_FN, HC, HR, HA, HQ, HW))
+    add_h2(44, string.format("%s(0)if %s[%d]then for %s=1,#%s do %s[%s]=0 end end %s[%s]=%s[%s] return true,%s[%s]",
+        CL, PR, pkeys.rt, HI, INS, INS, HI, HR, HA, K, HB, HR, HA))
+
     gen_rng:shuffle(d_entries)
 
     local decoys, decoy_ops = gen_decoys(disp_slot, formal_params, HR, used_ops, options.DecoyDensity, gen_rng, V, split_thr)
@@ -1057,14 +1117,16 @@ local @@DACC@@=@@DACC_INIT@@
     -- Snapshot __DISP -> __DISP_REF + __OWNED right after populating handlers
     local total_handlers = #d_entries
     local key_sum = 0
-    for i = 0, 37 do
-        local op1 = O[i]
+    for op1_idx, _ in pairs(handled_ops1) do
+        local op1 = O[op1_idx]
         if disp_mode == 0 or op1 < split_thr then
             key_sum = key_sum + dsp_sbox[op1]
         else
             key_sum = key_sum + dsp_sbox1[op1]
         end
-        local op2 = O2[i]
+    end
+    for op2_idx, _ in pairs(handled_ops2) do
+        local op2 = O2[op2_idx]
         if disp_mode == 0 or op2 < split_thr then
             key_sum = key_sum + dsp_sbox[op2]
         else
@@ -1274,7 +1336,16 @@ if getfenv then
   local %s=getfenv(0)
   if %s and %s.%s and %s.%s~=%s then %s=%s+512 end
   if %s and (%s.hookfunction or %s.replaceclosure or %s.hookmetamethod or %s.getrawmetatable) then %s=%s+1024 end
-end]],
+end
+if game and %s and %s(game) then
+  local _gmt=%s(game)
+  if _gmt and (%s(_gmt)=="table" and (_gmt.__index~=nil or _gmt.__namecall~=nil)) then %s=%s+524288 end
+end
+if workspace and %s and %s(workspace) then
+  local _wmt=%s(workspace)
+  if _wmt and %s(_wmt)=="table" then %s=%s+1048576 end
+end
+if setreadonly or isreadonly or make_writeable then %s=%s+2097152 end]],
         V.c_can, V.setmt, V.c_k2, V.c_k2,
         V.c_can, V.poison, V.poison,
         V.c_strmt, V.getmtfn, V.getmtfn,
@@ -1288,16 +1359,67 @@ end]],
         V.c_co, V.c_co, V.poison, V.poison,
         V.c_ef,
         V.c_ef, V.c_ef, V.wrap, V.c_ef, V.wrap, V.wrap, V.poison, V.poison,
-        V.c_ef, V.c_ef, V.c_ef, V.c_ef, V.c_ef, V.poison, V.poison)
+        V.c_ef, V.c_ef, V.c_ef, V.c_ef, V.c_ef, V.poison, V.poison,
+        V.getmtfn, V.getmtfn, V.getmtfn, V.typefn, V.poison, V.poison,
+        V.getmtfn, V.getmtfn, V.getmtfn, V.typefn, V.poison, V.poison,
+        V.poison, V.poison)
 
     local cap_section = (protected_init and "_az_capscheck()\n" or "") .. inline_cap_block
 
-    local close_tmpl = [==[
+    local close_tmpl
+    if options.TailCallChain then
+        close_tmpl = [==[
+@@DISP_SNAP@@
+local @@CTR@@=0
+local function @@STEP@@()
+@@CTR@@=(@@CTR@@+1)%1000
+if @@POISON@@>0 and @@CTR@@>15 then @@TRAP@@("trap_step_poison",@@INSTR@@) end
+local @@CE@@=@@INSTR@@[@@IPC@@]
+if not @@CE@@ then @@TRAP@@("trap_step_ce",@@INSTR@@) end
+local @@CPE@@=(@@IPC@@>1)and(@@INSTR@@[@@IPC@@-1]or 0)or 0
+local @@CK@@=@@NEXTK@@(@@IPC@@,@@CPE@@)
+@@IPC@@=@@IPC@@+1
+local @@CW@@=(@@CE@@-@@CK@@)%(131072*131072)
+if @@CW@@<0 then @@CW@@=@@CW@@+(131072*131072) end
+local @@COP@@,@@CA@@,@@CB@@,@@CC@@,@@CBX@@,@@CSBX@@=@@PARSE@@(@@CW@@,@@CPE@@,@@LAYOUT@@)
+local @@ROK@@=(@@DG_INIT@@+(@@IPC@@-1)*37+@@CPE@@)%256
+@@COP@@=((@@COP@@-@@ROK@@-@@POA@@)*@@POM@@)%256
+@@ACTIVE_DECOY@@
+@@DISP_LOOKUP@@
+if not @@CF@@ or @@CF@@~=@@CRF@@ then @@TRAP@@(nil,@@INSTR@@) end
+local @@CR@@=@@TPACK@@(@@CF@@(@@CALL_ARGS@@))
+@@CW@@=0 @@COP@@=0 @@CA@@=0 @@CB@@=0 @@CC@@=0 @@CBX@@=0 @@CSBX@@=0
+if @@CR@@[1] then return @@TUNPACK@@(@@CR@@,2,@@CR@@[0]) end
+return @@STEP@@()
+end
+@@OWNED@@[@@STEP@@]=true
+return @@STEP@@()
+end
+@@OWNED@@[@@EXEC@@]=true
+@@DUMP_CHECK_INIT@@
+local @@GENV@@=(getfenv and getfenv())or _ENV or _G
+@@CAP_SECTION@@
+if @@POISON@@>0 then @@TRAP@@(nil) end
+local _raw_p=@@ASTV@@
+@@ASTV@@=nil
+local @@ROOTP@@=@@SETMT@@({},{
+__index=function(_,_k)
+local _cl=@@DBGLIB@@ and @@DBGLIB@@.getinfo and @@DBGLIB@@.getinfo(2,"f")
+if _cl and not @@OWNED@@[_cl.func] then @@TRAP@@(nil) end
+return _raw_p[_k]
+end,
+__newindex=function() @@TRAP@@(nil) end,
+__metatable=false})
+local _boot={[@@MAGIC_BOOT@@]=@@EXEC@@}
+return _boot[@@MAGIC_BOOT@@](@@ROOTP@@,@@GENV@@,{},...)
+]==]
+    else
+        close_tmpl = [==[
 @@DISP_SNAP@@
 local @@CTR@@=0
 while true do
 @@CTR@@=(@@CTR@@+1)%1000
-if @@POISON@@>0 then @@TRAP@@(nil,@@INSTR@@) end
+if @@POISON@@>0 and @@CTR@@>15 then @@TRAP@@(nil,@@INSTR@@) end
 local @@CE@@=@@INSTR@@[@@IPC@@]
 if not @@CE@@ then @@TRAP@@(nil,@@INSTR@@) end
 local @@CPE@@=(@@IPC@@>1)and(@@INSTR@@[@@IPC@@-1]or 0)or 0
@@ -1312,6 +1434,7 @@ local @@ROK@@=(@@DG_INIT@@+(@@IPC@@-1)*37+@@CPE@@)%256
 @@DISP_LOOKUP@@
 if not @@CF@@ or @@CF@@~=@@CRF@@ then @@TRAP@@(nil,@@INSTR@@) end
 local @@CR@@=@@TPACK@@(@@CF@@(@@CALL_ARGS@@))
+@@CW@@=0 @@COP@@=0 @@CA@@=0 @@CB@@=0 @@CC@@=0 @@CBX@@=0 @@CSBX@@=0
 if @@CR@@[1] then return @@TUNPACK@@(@@CR@@,2,@@CR@@[0]) end
 end
 end
@@ -1333,6 +1456,7 @@ __metatable=false})
 local _boot={[@@MAGIC_BOOT@@]=@@EXEC@@}
 return _boot[@@MAGIC_BOOT@@](@@ROOTP@@,@@GENV@@,{},...)
 ]==]
+    end
 
     local close = subst(close_tmpl, {
         CTR = V.ctr, POISON = V.poison, TRAP = V.trap, INSTR = V.instr,
@@ -1345,7 +1469,7 @@ return _boot[@@MAGIC_BOOT@@](@@ROOTP@@,@@GENV@@,{},...)
         DISP_LOOKUP = disp_lookup_code,
         CF = V.c_f, CRF = V.c_rf,
         CR = V.c_r, TPACK = V.pack, TUNPACK = V.unpack, CALL_ARGS = close_call_args,
-        OWNED = V.owned, EXEC = V.exec,
+        OWNED = V.owned, EXEC = V.exec, STEP = V.step,
         DISP_SNAP = disp_snap_code, DUMP_CHECK_INIT = dump_check_init,
         GENV = V.genv, CAP_SECTION = cap_section, ROOTP = V.root_p, ASTV = V.ast_v,
     })
@@ -1359,9 +1483,9 @@ return _boot[@@MAGIC_BOOT@@](@@ROOTP@@,@@GENV@@,{},...)
         if trap_harness then
             lph_header = string.format("-- [0x%08x%08x]", gen_rng:next32(), gen_rng:next32())
         elseif lph_ver == 14 then
-            lph_header = "-- Generated by AzureVM v3.1.0 (template mode 14)"
+            lph_header = "-- Generated by AzureVM v4.0.0 (template mode 14)"
         else
-            lph_header = "-- This file was protected using Azure VM v3.1.0 (Pure VM - Luraph v15.2 Parity) [https://github.com/LionHub-Pino/AzureVM]"
+            lph_header = "-- This file was protected using Azure VM v4.0.0 (Apex Pinnacle Edition - Luraph v15.2 / Luarmor v4 Parity) [https://github.com/LionHub-Pino/AzureVM]"
         end
     else
         if not lph_header:match("^%-%-") then
