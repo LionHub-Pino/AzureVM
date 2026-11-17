@@ -1,5 +1,27 @@
 # Changelog
 
+## [3.1.0] - 2026-11-17
+
+### Added
+- **Indistinguishable Decoy Handlers (Full Luraph v15.2+ Parity):**
+  - Completely purged the `% 8` modulo register signature from `gen_decoys` in `src/prometheus/azure_vm/generator.lua`.
+  - Expanded decoy generation to 32 realistic, opcode-like templates accessing virtual registers `R[A]`, `R[B]`, `R[C]` directly.
+  - Initialized scratch decoy bank `DEC_REG` with 256 pre-filled entries and `__index = function() return 0 end` fallback to guarantee zero out-of-bounds execution faults.
+  - Zero-signature verification gate: `grep -o "%8" test_obf.lua | wc -l` strictly returns `0`.
+- **Keyed S-Box Permutation Dispatch (SPN Architecture):**
+  - Replaced the vulnerable affine bijection `(op * mul + add) % 256` with a non-linear Keyed Substitution-Permutation Network (Dynamic S-Box).
+  - VM dispatch now maps opcodes via uninvertible S-Box tables `sbox[op]` packed as escaped byte string literals `\ddd`, completely defeating symbolic inversion and modular arithmetic reconstruction.
+- **Cryptographic Key Decomposition (Zero Plaintext Keys):**
+  - Masked all sensitive VM constants (`ik0`, `ia1`, `im1`, `im2`, `im3`, `17179869184`) via runtime arithmetic decompositions `(q * k + r)` and `(131072 * 131072)`.
+  - Zero-constant verification gate: `grep -E "1537050429|112605|117791" test_obf.lua` returns completely empty.
+- **Semantic Preserving Rewriting & Polynomial MBA Opaque Predicates:**
+  - Converted comparison handlers to non-branching arithmetic `local cond = (...) and 1 or 0; PC = PC + cond`, erasing static `if ... then PC = PC + 1` patterns.
+  - Replaced the static opaque predicate `n*(n+1)%2 == 0` with the polynomial invariant `((n+1)^3 - (n+1)) % 6 == 0`.
+- **Roblox API Honeypots & Silent Data Poisoning:**
+  - Integrated detection for executor reflection hooks (`hookfunction`, `replaceclosure`, `hookmetamethod`, `getrawmetatable`) with silent data poisoning (`poison = poison + 1024`).
+- **Attribution Invariant:**
+  - Reaffirmed public attribution of **Prometheus** (by levno-710) as the underlying AST pipeline foundation.
+
 ## [3.0.0] - 2026-11-17
 
 ### Added

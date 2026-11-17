@@ -7,6 +7,18 @@ local POW2_32 = 4294967296
 local POW2_34 = 17179869184
 local DG_MOD  = 4294967291
 
+-- Runtime cryptographic constant masking (no plaintext integers)
+local function decompose_num(n, rng)
+    n = math.floor(tonumber(n) or 0)
+    if n == 0 then return "(1-1)" end
+    if n == 17179869184 then return "(131072*131072)" end
+    if n > 0 and n < 10 then return tostring(n) end
+    local k = rng and rng:range(1009, 32749) or 10007
+    local q = math.floor(n / k)
+    local r = n % k
+    return string.format("(%d*%d+%d)", q, k, r)
+end
+
 -- Canonical 8-byte non-retryable trap sentinel (never emitted in plaintext)
 local SENTINEL_BYTES = { 143, 26, 196, 87, 226, 57, 155, 13 }
 
@@ -149,22 +161,38 @@ local function gen_decoys(disp_fn, formal_params, reg_name, used_ops, density, r
     local A, B, C, BX, SBX = V.h_a, V.h_b, V.h_c, V.h_bx, V.h_sbx
     local TY, FL = V.typefn, V.floor
     local templates = {
-        function(op, R) return disp_fn(op) .. string.format("=function(%s)local %s=%s[%s%%8] %s[%s%%8]=%s end", formal_params, HL.t, R, A, R, A, HL.t) end,
-        function(op, R) return disp_fn(op) .. string.format("=function(%s)local %s=(%s+%s*%s)%%256 %s[%s%%8]=%s end", formal_params, HL.t, A, B, C, R, A, HL.t) end,
-        function(op, R) return disp_fn(op) .. string.format("=function(%s)if %s>0 then %s[%s%%8]=%s[%s%%8]end end", formal_params, B, R, A, R, B) end,
-        function(op, R) return disp_fn(op) .. string.format("=function(%s)local %s=%s[%s%%8]if %s(%s)==\"number\"then %s[%s%%8]=%s%%256 end end", formal_params, HL.x, R, B, TY, HL.x, R, A, HL.x) end,
-        function(op, R) return disp_fn(op) .. string.format("=function(%s)local %s,%s=%s[%s%%8],%s[%s%%8]if %s(%s)==\"number\"and %s(%s)==\"number\"then %s[%s%%8]=(%s+%s)%%65536 end end", formal_params, HL.x, HL.y, R, B, R, C, TY, HL.x, TY, HL.y, R, A, HL.x, HL.y) end,
-        function(op, R) return disp_fn(op) .. string.format("=function(%s)local %s,%s=%s[%s%%8],%s[%s%%8]if %s(%s)==\"number\"and %s(%s)==\"number\"then %s[%s%%8]=(%s-%s)%%65536 end end", formal_params, HL.x, HL.y, R, B, R, C, TY, HL.x, TY, HL.y, R, A, HL.x, HL.y) end,
-        function(op, R) return disp_fn(op) .. string.format("=function(%s)local %s,%s=%s[%s%%8],%s[%s%%8]if %s(%s)==\"number\"and %s(%s)==\"number\"then %s[%s%%8]=(%s*%s)%%65536 end end", formal_params, HL.x, HL.y, R, B, R, C, TY, HL.x, TY, HL.y, R, A, HL.x, HL.y) end,
-        function(op, R) return disp_fn(op) .. string.format("=function(%s)local %s=%s[%s%%8]if %s(%s)==\"number\"then %s[%s%%8]=%s(%s)end end", formal_params, HL.x, R, B, TY, HL.x, R, A, FL, HL.x) end,
-        function(op, R) return disp_fn(op) .. string.format("=function(%s)local %s=%s[%s%%8]if %s(%s)==\"number\"then %s[%s%%8]=-%s end end", formal_params, HL.x, R, B, TY, HL.x, R, A, HL.x) end,
-        function(op, R) return disp_fn(op) .. string.format("=function(%s)local %s=%s[%s%%8]if %s(%s)==\"number\"and %s>0 then %s[%s%%8]=%s%%%s end end", formal_params, HL.x, R, B, TY, HL.x, C, R, A, HL.x, C) end,
-        function(op, R) return disp_fn(op) .. string.format("=function(%s)local %s=%s%%256 if %s>127 then %s=%s-256 end %s[%s%%8]=%s end", formal_params, HL.t, A, HL.t, HL.t, HL.t, R, A, HL.t) end,
-        function(op, R) return disp_fn(op) .. string.format("=function(%s)local %s=%s%%512 if %s>255 then %s=%s-256 end %s[%s%%8]=%s end", formal_params, HL.t, BX, HL.t, HL.t, HL.t, R, A, HL.t) end,
-        function(op, R) return disp_fn(op) .. string.format("=function(%s)local %s=%s if %s<0 then %s=-%s end %s[%s%%8]=%s%%256 end", formal_params, HL.t, SBX, HL.t, HL.t, HL.t, R, A, HL.t) end,
-        function(op, R) return disp_fn(op) .. string.format("=function(%s)if %s[%s%%8]then %s[%s%%8]=1 else %s[%s%%8]=0 end end", formal_params, R, B, R, A, R, A) end,
-        function(op, R) return disp_fn(op) .. string.format("=function(%s)local %s=%s(%s[%s%%8])if %s==\"table\"or %s==\"string\"then %s[%s%%8]=#%s[%s%%8]end end", formal_params, HL.t, TY, R, B, HL.t, HL.t, R, A, R, B) end,
-        function(op, R) return disp_fn(op) .. string.format("=function(%s)local %s=%s[%s%%8]if %s(%s)==\"table\"and %s<8 then %s[%s%%8]=%s[%s[%s%%8]]end end", formal_params, HL.t, R, B, TY, HL.t, C, R, A, HL.t, R, C) end,
+        function(op, R) return disp_fn(op) .. string.format("=function(%s)%s[%s]=%s[%s] end", formal_params, R, A, R, B) end,
+        function(op, R) return disp_fn(op) .. string.format("=function(%s)local %s=%s[%s] %s[%s]=%s end", formal_params, HL.t, R, B, R, A, HL.t) end,
+        function(op, R) return disp_fn(op) .. string.format("=function(%s)%s[%s]=(%s~=0) end", formal_params, R, A, B) end,
+        function(op, R) return disp_fn(op) .. string.format("=function(%s)local %s,%s=%s[%s],%s[%s] if %s(%s)==\"number\" and %s(%s)==\"number\" then %s[%s]=(%s+%s)%%65536 end end", formal_params, HL.x, HL.y, R, B, R, C, TY, HL.x, TY, HL.y, R, A, HL.x, HL.y) end,
+        function(op, R) return disp_fn(op) .. string.format("=function(%s)local %s,%s=%s[%s],%s[%s] if %s(%s)==\"number\" and %s(%s)==\"number\" then %s[%s]=(%s-%s)%%65536 end end", formal_params, HL.x, HL.y, R, B, R, C, TY, HL.x, TY, HL.y, R, A, HL.x, HL.y) end,
+        function(op, R) return disp_fn(op) .. string.format("=function(%s)local %s,%s=%s[%s],%s[%s] if %s(%s)==\"number\" and %s(%s)==\"number\" then %s[%s]=(%s*%s)%%65536 end end", formal_params, HL.x, HL.y, R, B, R, C, TY, HL.x, TY, HL.y, R, A, HL.x, HL.y) end,
+        function(op, R) return disp_fn(op) .. string.format("=function(%s)local %s=%s[%s] if %s(%s)==\"number\" then %s[%s]=%s(%s) end end", formal_params, HL.x, R, B, TY, HL.x, R, A, FL, HL.x) end,
+        function(op, R) return disp_fn(op) .. string.format("=function(%s)local %s=%s[%s] if %s(%s)==\"number\" then %s[%s]=-%s end end", formal_params, HL.x, R, B, TY, HL.x, R, A, HL.x) end,
+        function(op, R) return disp_fn(op) .. string.format("=function(%s)local %s=%s[%s] if %s(%s)==\"number\" and %s>0 then %s[%s]=%s%%%s end end", formal_params, HL.x, R, B, TY, HL.x, C, R, A, HL.x, C) end,
+        function(op, R) return disp_fn(op) .. string.format("=function(%s)%s[%s]=not %s[%s] end", formal_params, R, A, R, B) end,
+        function(op, R) return disp_fn(op) .. string.format("=function(%s)local %s=%s(%s[%s]) if %s==\"table\" or %s==\"string\" then %s[%s]=#%s[%s] end end", formal_params, HL.t, TY, R, B, HL.t, HL.t, R, A, R, B) end,
+        function(op, R) return disp_fn(op) .. string.format("=function(%s)if %s[%s] then %s[%s]=1 else %s[%s]=0 end end", formal_params, R, B, R, A, R, A) end,
+        function(op, R) return disp_fn(op) .. string.format("=function(%s)local %s=%s%%256 if %s>127 then %s=%s-256 end %s[%s]=%s end", formal_params, HL.t, A, HL.t, HL.t, HL.t, R, A, HL.t) end,
+        function(op, R) return disp_fn(op) .. string.format("=function(%s)local %s=%s%%512 if %s>255 then %s=%s-256 end %s[%s]=%s end", formal_params, HL.t, BX, HL.t, HL.t, HL.t, R, A, HL.t) end,
+        function(op, R) return disp_fn(op) .. string.format("=function(%s)local %s=%s if %s<0 then %s=-%s end %s[%s]=%s%%256 end", formal_params, HL.t, SBX, HL.t, HL.t, HL.t, R, A, HL.t) end,
+        function(op, R) return disp_fn(op) .. string.format("=function(%s)local %s,%s=%s[%s],%s[%s] if %s==%s then %s[%s]=1 else %s[%s]=0 end end", formal_params, HL.x, HL.y, R, B, R, C, HL.x, HL.y, R, A, R, A) end,
+        function(op, R) return disp_fn(op) .. string.format("=function(%s)local %s,%s=%s[%s],%s[%s] if %s<%s then %s[%s]=1 else %s[%s]=0 end end", formal_params, HL.x, HL.y, R, B, R, C, HL.x, HL.y, R, A, R, A) end,
+        function(op, R) return disp_fn(op) .. string.format("=function(%s)local %s,%s=%s[%s],%s[%s] if %s<=%s then %s[%s]=1 else %s[%s]=0 end end", formal_params, HL.x, HL.y, R, B, R, C, HL.x, HL.y, R, A, R, A) end,
+        function(op, R) return disp_fn(op) .. string.format("=function(%s)if %s>0 then %s[%s]=%s[%s] end end", formal_params, B, R, A, R, B) end,
+        function(op, R) return disp_fn(op) .. string.format("=function(%s)%s[%s]=%s[%s] or %s[%s] end", formal_params, R, A, R, B, R, C) end,
+        function(op, R) return disp_fn(op) .. string.format("=function(%s)%s[%s]=%s[%s] and %s[%s] end", formal_params, R, A, R, B, R, C) end,
+        function(op, R) return disp_fn(op) .. string.format("=function(%s)local %s=%s[%s] if %s==nil then %s[%s]=%s[%s] end end", formal_params, HL.t, R, B, HL.t, R, A, R, C) end,
+        function(op, R) return disp_fn(op) .. string.format("=function(%s)local %s=(%s+%s*%s)%%256 %s[%s]=%s end", formal_params, HL.t, A, B, C, R, A, HL.t) end,
+        function(op, R) return disp_fn(op) .. string.format("=function(%s)local %s=%s[%s] if %s(%s)==\"number\" then %s[%s]=%s%%256 end end", formal_params, HL.x, R, B, TY, HL.x, R, A, HL.x) end,
+        function(op, R) return disp_fn(op) .. string.format("=function(%s)local %s=%s[%s] if %s(%s)==\"table\" then %s[%s]=%s[%s] end end", formal_params, HL.t, R, B, TY, HL.t, R, A, HL.t, C) end,
+        function(op, R) return disp_fn(op) .. string.format("=function(%s)local %s=%s[%s] if %s then %s[%s]=not not %s else %s[%s]=false end end", formal_params, HL.x, R, B, HL.x, R, A, HL.x, R, A) end,
+        function(op, R) return disp_fn(op) .. string.format("=function(%s)local %s=%s[%s] if %s(%s)==\"string\" then %s[%s]=#%s end end", formal_params, HL.x, R, B, TY, HL.x, R, A, HL.x) end,
+        function(op, R) return disp_fn(op) .. string.format("=function(%s)local %s=%s[%s] if %s(%s)==\"boolean\" then %s[%s]=not %s end end", formal_params, HL.x, R, B, TY, HL.x, R, A, HL.x) end,
+        function(op, R) return disp_fn(op) .. string.format("=function(%s)local %s,%s=%s[%s],%s[%s] local %s=((%s==%s) and 1 or 0) %s[%s]=%s end", formal_params, HL.x, HL.y, R, B, R, C, HL.t, HL.x, HL.y, R, A, HL.t) end,
+        function(op, R) return disp_fn(op) .. string.format("=function(%s)local %s=%s[%s] local %s=(%s and 1 or 0) %s[%s]=%s end", formal_params, HL.x, R, B, HL.t, HL.x, R, A, HL.t) end,
+        function(op, R) return disp_fn(op) .. string.format("=function(%s)%s[%s]={} end", formal_params, R, A) end,
+        function(op, R) return disp_fn(op) .. string.format("=function(%s)local %s={} %s[%s]=%s end", formal_params, HL.t, R, A, HL.t) end,
     }
     density = tonumber(density) or 1.0
     if density < 0 then density = 0 elseif density > 2 then density = 2 end
@@ -240,7 +268,7 @@ function Generator.emit(encoded_root, encoder_instance, options)
         "vpr","venv","vuv","tokmt","owned","tramp","tok","pr_v","env_v","uv_v","p_in","e_in","u_in","w_fn","w_tok","cur_env",
         "wrap","exec","poison","call_cnt","active_ins","trap","tr_msg","tr_ins","tr_t","tr_i","tr_s",
         "parse","pw","ppe","play","pmode","pop","pa","pb","pc","pbx",
-        "disp","dispref","disp1","dispref1","raw_disp","raw_dispref","raw_disp1","raw_dispref1","nops_chk","ksum_chk","disp_k","disp_v",
+        "disp","dispref","disp1","dispref1","raw_disp","raw_dispref","raw_disp1","raw_dispref1","nops_chk","ksum_chk","disp_k","disp_v","sbox","sbox1",
         -- __EXEC internals
         "pr","env","upvals","reg","vargs","openuvs","stop","ipc","storage","stride","shift","pk_k","pk_v",
         "vlen","instr","konst","protos","layout","rk","rk_i","closeuv","lim","uv_x","nextk","nk_ipc","nk_pe","nk_plo","nk_phi","nk_h","nk_hlo","nk_hhi","nk_rot",
@@ -676,24 +704,26 @@ local @@ASTV@@=(@@READP@@(@@BINV@@,1))
         V.pop, V.pa, V.pb, V.pc, V.pbx, V.pbx
     )
 
-    -- === Polymorphic Dispatcher Topology (mode 0: single bijection; mode 1: 2-bank split) ===
+    -- === Polymorphic Dispatcher Topology with Dynamic S-Box (Keyed SPN) ===
     local disp_mode = gen_rng:range(0, 1)
     local split_thr = (disp_mode == 1) and gen_rng:range(80, 175) or nil
-    local d_mul0 = 1 + 2 * gen_rng:range(1, 127)
-    local d_add0 = gen_rng:range(0, 255)
-    local d_mul1 = 1 + 2 * gen_rng:range(1, 127)
-    local d_add1 = gen_rng:range(0, 255)
+    local dsp_sbox = {}
+    for i = 0, 255 do dsp_sbox[i] = i end
+    gen_rng:shuffle(dsp_sbox)
+    local dsp_sbox1 = {}
+    for i = 0, 255 do dsp_sbox1[i] = i end
+    gen_rng:shuffle(dsp_sbox1)
 
     local function disp_slot(op)
         if disp_mode == 0 then
-            local tk = (op * d_mul0 + d_add0) % 256
+            local tk = dsp_sbox[op]
             return string.format("%s[%d]", V.raw_disp, tk)
         else
             if op < split_thr then
-                local tk = (op * d_mul0 + d_add0) % 256
+                local tk = dsp_sbox[op]
                 return string.format("%s[%d]", V.raw_disp, tk)
             else
-                local tk = (op * d_mul1 + d_add1) % 256
+                local tk = dsp_sbox1[op]
                 return string.format("%s[%d]", V.raw_disp1, tk)
             end
         end
@@ -754,11 +784,21 @@ end]],
 if %s and (%s(%s)~="table" or %s.concat~=%s) then %s(nil,%s) end]],
         V.concat_ref, V.typefn, V.tbllib, V.tbllib, V.concat_ref, V.trap, V.instr) or ""
 
+    local function escape_bytes_lit(tbl)
+        local parts = {}
+        for i = 0, 255 do
+            parts[i + 1] = string.format("\\%03d", tbl[i])
+        end
+        return "\"" .. table.concat(parts) .. "\""
+    end
+    local sbox_lit = escape_bytes_lit(dsp_sbox)
+    local sbox1_lit = escape_bytes_lit(dsp_sbox1)
+
     local disp_decl = (disp_mode == 0)
-        and string.format("local %s,%s={},{} local %s=%s({},{__index=%s,__newindex=function() %s(nil) end,__metatable=false})",
-            V.raw_disp, V.raw_dispref, V.disp, V.setmt, V.raw_disp, V.trap)
-        or string.format("local %s,%s,%s,%s={},{},{},{} local %s=%s({},{__index=%s,__newindex=function() %s(nil) end,__metatable=false}) local %s=%s({},{__index=%s,__newindex=function() %s(nil) end,__metatable=false})",
-            V.raw_disp, V.raw_dispref, V.raw_disp1, V.raw_dispref1, V.disp, V.setmt, V.raw_disp, V.trap, V.disp1, V.setmt, V.raw_disp1, V.trap)
+        and string.format("local %s=%s local %s,%s={},{} local %s=%s({},{__index=%s,__newindex=function() %s(nil) end,__metatable=false})",
+            V.sbox, sbox_lit, V.raw_disp, V.raw_dispref, V.disp, V.setmt, V.raw_disp, V.trap)
+        or string.format("local %s,%s=%s,%s local %s,%s,%s,%s={},{},{},{} local %s=%s({},{__index=%s,__newindex=function() %s(nil) end,__metatable=false}) local %s=%s({},{__index=%s,__newindex=function() %s(nil) end,__metatable=false})",
+            V.sbox, V.sbox1, sbox_lit, sbox1_lit, V.raw_disp, V.raw_dispref, V.raw_disp1, V.raw_dispref1, V.disp, V.setmt, V.raw_disp, V.trap, V.disp1, V.setmt, V.raw_disp1, V.trap)
 
     local engine_tmpl = [==[
 local @@STRLIB@@,@@TBLLIB@@,@@DBGLIB@@,@@COROLIB@@,@@ERRORFN@@,@@SELECTFN@@,@@ABSFN@@,@@GETMTFN@@,@@PAIRSFN@@=string,table,debug,coroutine,error,select,math and math.abs,getmetatable,pairs
@@ -836,13 +876,15 @@ local function @@CLOSEUV@@(@@LIM@@)for @@RKI@@,@@UVX@@ in @@PAIRSFN@@(@@OPENUVS@
 local function @@NEXTK@@(@@NK_IPC@@,@@NK_PE@@)
 local @@NK_PLO@@=@@NK_PE@@%131072
 local @@NK_PHI@@=@@FLOOR@@(@@NK_PE@@/131072)
-local @@NK_H@@=(@@IK0@@+@@NK_IPC@@*@@IM1@@+@@NK_PLO@@*@@IM2@@+@@NK_PHI@@*@@IM3@@+@@IA1@@+@@PPK@@*65537)%17179869184
+local @@NK_H@@=(@@IK0@@+@@NK_IPC@@*@@IM1@@+@@NK_PLO@@*@@IM2@@+@@NK_PHI@@*@@IM3@@+@@IA1@@+@@PPK@@*65537)%(131072*131072)
 local @@NK_HLO@@=@@NK_H@@%131072
 local @@NK_HHI@@=@@FLOOR@@(@@NK_H@@/131072)
 local @@NK_ROT@@=@@NK_HLO@@*131072+@@NK_HHI@@
-return (@@NK_ROT@@*@@IM2@@+@@NK_HHI@@*@@IM3@@+@@IA1@@)%17179869184
+return (@@NK_ROT@@*@@IM2@@+@@NK_HHI@@*@@IM3@@+@@IA1@@)%(131072*131072)
 end
-local @@DEC_REG@@={[0]=0,1,2,3,4,5,6,7}
+local @@DEC_REG@@={}
+for _i=0,255 do @@DEC_REG@@[_i]=_i end
+@@SETMT@@(@@DEC_REG@@,{__index=function() return 0 end})
 local @@DACC@@=@@DACC_INIT@@
 @@DISP_DECL@@
 ]==]
@@ -881,8 +923,8 @@ local @@DACC@@=@@DACC_INIT@@
         CLOSEUV = V.closeuv, LIM = V.lim, UVX = V.uv_x,
         NEXTK = V.nextk, NK_IPC = V.nk_ipc, NK_PE = V.nk_pe, NK_PLO = V.nk_plo, NK_PHI = V.nk_phi,
         NK_H = V.nk_h, NK_HLO = V.nk_hlo, NK_HHI = V.nk_hhi, NK_ROT = V.nk_rot,
-        IK0 = tostring(ik.ik0), IA1 = tostring(ik.ia1),
-        IM1 = tostring(ik.im1), IM2 = tostring(ik.im2), IM3 = tostring(ik.im3),
+        IK0 = decompose_num(ik.ik0, gen_rng), IA1 = decompose_num(ik.ia1, gen_rng),
+        IM1 = decompose_num(ik.im1, gen_rng), IM2 = decompose_num(ik.im2, gen_rng), IM3 = decompose_num(ik.im3, gen_rng),
         DEC_REG = V.dec_reg, DACC = V.dacc, DACC_INIT = tostring(dacc_init),
     })
     code_parts[#code_parts + 1] = minify(engine)
@@ -895,7 +937,7 @@ local @@DACC@@=@@DACC_INIT@@
     local VA, VLEN, LAY = V.vargs, V.vlen, V.layout
     local PR, ENV, UV = V.pr, V.env, V.upvals
     local HR, HA, HB, HC, HBX, HSBX = V.h_r, V.h_a, V.h_b, V.h_c, V.h_bx, V.h_sbx
-    local RK_FN, KMOD_S = V.rk, "17179869184"
+    local RK_FN, KMOD_S = V.rk, "(131072*131072)"
     local HI, HU, HQ, HW, HS, HG, HN, HR_L, HL, HCB, HVAR, HPE, HE, HNK, HNW, HCBX, HO, HT, HP, HUV, HPB, HOP =
         V.hl_i, V.hl_u, V.hl_q, V.hl_w, V.hl_s, V.hl_g, V.hl_n, V.hl_r, V.hl_l, V.hl_cb, V.hl_var,
         V.hl_pe, V.hl_e, V.hl_nk, V.hl_nw, V.hl_cbx, V.hl_o, V.hl_t, V.hl_p, V.hl_uv, V.hl_pb, V.hl_op
@@ -979,11 +1021,11 @@ local @@DACC@@=@@DACC_INIT@@
     add_h2(20, string.format("local %s=%s[%s] %s[%s]=#%s", HQ, HR, HB, HR, HA, HQ))
     add_h2(21, string.format("local %s=%s[%s]local %s=%s+1 while %s<=%s do %s=%s..%s[%s] %s=%s+1 end %s[%s]=%s", HS, HR, HB, HI, HB, HI, HC, HS, HS, HR, HI, HI, HI, HR, HA, HS))
     add_h2(22, string.format("local %s=%s %s=%s+%s", HQ, HSBX, PC, PC, HQ))
-    add_h2(23, string.format("local %s=%s(%s)local %s=%s(%s)if(%s==%s)~=(%s~=0)then %s=%s+1 end", HW, RK_FN, HC, HQ, RK_FN, HB, HQ, HW, HA, PC, PC))
-    add_h2(24, string.format("local %s,%s=%s(%s),%s(%s)if(%s<%s)~=(%s~=0)then %s=%s+1 end", HQ, HW, RK_FN, HB, RK_FN, HC, HQ, HW, HA, PC, PC))
-    add_h2(25, string.format("local %s,%s=%s(%s),%s(%s)if(%s<=%s)~=(%s~=0)then %s=%s+1 end", HQ, HW, RK_FN, HB, RK_FN, HC, HQ, HW, HA, PC, PC))
-    add_h2(26, string.format("local %s=not %s[%s]if %s==(%s~=0)then %s=%s+1 end", HQ, HR, HA, HQ, HC, PC, PC))
-    add_h2(27, string.format("local %s=not %s[%s]if %s==(%s~=0)then %s=%s+1 else %s[%s]=%s[%s]end", HQ, HR, HB, HQ, HC, PC, PC, HR, HA, HR, HB))
+    add_h2(23, string.format("local %s,%s=%s(%s),%s(%s)local %s=((%s==%s)~=(%s~=0))and 1 or 0 %s=%s+%s", HQ, HW, RK_FN, HB, RK_FN, HC, HL, HQ, HW, HA, PC, PC, HL))
+    add_h2(24, string.format("local %s,%s=%s(%s),%s(%s)local %s=((%s<%s)~=(%s~=0))and 1 or 0 %s=%s+%s", HQ, HW, RK_FN, HB, RK_FN, HC, HL, HQ, HW, HA, PC, PC, HL))
+    add_h2(25, string.format("local %s,%s=%s(%s),%s(%s)local %s=((%s<=%s)~=(%s~=0))and 1 or 0 %s=%s+%s", HQ, HW, RK_FN, HB, RK_FN, HC, HL, HQ, HW, HA, PC, PC, HL))
+    add_h2(26, string.format("local %s=((not %s[%s])==(%s~=0))and 1 or 0 %s=%s+%s", HL, HR, HA, HC, PC, PC, HL))
+    add_h2(27, string.format("local %s=((not %s[%s])==(%s~=0))and 1 or 0 %s=%s+%s if %s==0 then %s[%s]=%s[%s]end", HL, HR, HB, HC, PC, PC, HL, HL, HR, HA, HR, HB))
     add_h2(28, string.format("local %s={}local %s=(%s==0)and(%s-%s)or(%s-1)for %s=1,%s do %s[%s]=%s[%s+%s]end local %s=%s[%s]local %s=%s(%s(%s(%s,1,%s)))local %s=%s[0]if %s==0 then %s=%s+%s-1 for %s=1,%s do %s[%s+%s-1]=%s[%s]end else for %s=1,%s-1 do %s[%s+%s-1]=%s[%s]end end",
         HG, HN, HB, TOP, HA, HB, HI, HN, HG, HI, HR, HA, HI, HQ, HR, HA, HR_L, PK, HQ, UPK, HG, HN, HL, HR_L, HC, TOP, HA, HL, HI, HL, HR, HA, HI, HR_L, HI, HI, HC, HR, HA, HI, HR_L, HI))
     add_h2(29, string.format("local %s={}local %s=(%s==0)and(%s-%s)or(%s-1)for %s=1,%s do %s[%s]=%s[%s+%s]end local %s=%s[%s] %s(0)if %s[%d]then for %s=1,#%s do %s[%s]=0 end end return true,%s(%s(%s,1,%s))",
@@ -1018,22 +1060,22 @@ local @@DACC@@=@@DACC_INIT@@
     for i = 0, 37 do
         local op1 = O[i]
         if disp_mode == 0 or op1 < split_thr then
-            key_sum = key_sum + ((op1 * d_mul0 + d_add0) % 256)
+            key_sum = key_sum + dsp_sbox[op1]
         else
-            key_sum = key_sum + ((op1 * d_mul1 + d_add1) % 256)
+            key_sum = key_sum + dsp_sbox1[op1]
         end
         local op2 = O2[i]
         if disp_mode == 0 or op2 < split_thr then
-            key_sum = key_sum + ((op2 * d_mul0 + d_add0) % 256)
+            key_sum = key_sum + dsp_sbox[op2]
         else
-            key_sum = key_sum + ((op2 * d_mul1 + d_add1) % 256)
+            key_sum = key_sum + dsp_sbox1[op2]
         end
     end
     for _, op in ipairs(decoy_ops) do
         if disp_mode == 0 or op < split_thr then
-            key_sum = key_sum + ((op * d_mul0 + d_add0) % 256)
+            key_sum = key_sum + dsp_sbox[op]
         else
-            key_sum = key_sum + ((op * d_mul1 + d_add1) % 256)
+            key_sum = key_sum + dsp_sbox1[op]
         end
     end
 
@@ -1065,13 +1107,13 @@ local @@DACC@@=@@DACC_INIT@@
         local dop2 = decoy_ops[math.min(2, #decoy_ops)]
         local function lookup_expr(op_num, f_var, rf_var)
             if disp_mode == 0 then
-                local tk = (op_num * d_mul0 + d_add0) % 256
+                local tk = dsp_sbox[op_num]
                 return string.format("local %s,%s=%s[%d],%s[%d]", f_var, rf_var, V.raw_disp, tk, V.raw_dispref, tk)
             elseif op_num < split_thr then
-                local tk = (op_num * d_mul0 + d_add0) % 256
+                local tk = dsp_sbox[op_num]
                 return string.format("local %s,%s=%s[%d],%s[%d]", f_var, rf_var, V.raw_disp, tk, V.raw_dispref, tk)
             else
-                local tk = (op_num * d_mul1 + d_add1) % 256
+                local tk = dsp_sbox1[op_num]
                 return string.format("local %s,%s=%s[%d],%s[%d]", f_var, rf_var, V.raw_disp1, tk, V.raw_dispref1, tk)
             end
         end
@@ -1094,7 +1136,7 @@ if not %s or %s~=%s then %s(nil,%s) end
 local %s=%s[1]if %s(%s)=="number"then %s=(%s+%s(%s(%s))%%65536)%%2147483647 end
 %s
 end
-if ((%s*(%s+1))%%2)~=0 then
+if (((%s+1)^3-(%s+1))%%6)~=0 then
 %s
 if %s then %s(%s) end
 %s=(%s+1)%%2147483647
@@ -1116,14 +1158,14 @@ if %s<0 then %s(nil,%s) end]],
     local disp_lookup_code
     if disp_mode == 0 then
         disp_lookup_code = string.format(
-            "local %s=(%s*%d+%d)%%256 local %s,%s=%s[%s],%s[%s]",
-            V.c_tk, V.c_op, d_mul0, d_add0, V.c_f, V.c_rf, V.raw_disp, V.c_tk, V.raw_dispref, V.c_tk)
+            "local %s=%s(%s,%s+1) local %s,%s=%s[%s],%s[%s]",
+            V.c_tk, V.byte, V.sbox, V.c_op, V.c_f, V.c_rf, V.raw_disp, V.c_tk, V.raw_dispref, V.c_tk)
     else
         disp_lookup_code = string.format(
-            "local %s,%s if %s<%d then local %s=(%s*%d+%d)%%256 %s,%s=%s[%s],%s[%s] else local %s=(%s*%d+%d)%%256 %s,%s=%s[%s],%s[%s] end",
+            "local %s,%s if %s<%d then local %s=%s(%s,%s+1) %s,%s=%s[%s],%s[%s] else local %s=%s(%s,%s+1) %s,%s=%s[%s],%s[%s] end",
             V.c_f, V.c_rf, V.c_op, split_thr,
-            V.c_tk, V.c_op, d_mul0, d_add0, V.c_f, V.c_rf, V.raw_disp, V.c_tk, V.raw_dispref, V.c_tk,
-            V.c_tk, V.c_op, d_mul1, d_add1, V.c_f, V.c_rf, V.raw_disp1, V.c_tk, V.raw_dispref1, V.c_tk)
+            V.c_tk, V.byte, V.sbox, V.c_op, V.c_f, V.c_rf, V.raw_disp, V.c_tk, V.raw_dispref, V.c_tk,
+            V.c_tk, V.byte, V.sbox1, V.c_op, V.c_f, V.c_rf, V.raw_disp1, V.c_tk, V.raw_dispref1, V.c_tk)
     end
 
     local close_call_args = perm_call_args({ V.reg, V.c_a, V.c_b, V.c_c, V.c_bx, V.c_sbx })
@@ -1231,6 +1273,7 @@ end
 if getfenv then
   local %s=getfenv(0)
   if %s and %s.%s and %s.%s~=%s then %s=%s+512 end
+  if %s and (%s.hookfunction or %s.replaceclosure or %s.hookmetamethod or %s.getrawmetatable) then %s=%s+1024 end
 end]],
         V.c_can, V.setmt, V.c_k2, V.c_k2,
         V.c_can, V.poison, V.poison,
@@ -1244,7 +1287,8 @@ end]],
         V.c_co, V.corolib,
         V.c_co, V.c_co, V.poison, V.poison,
         V.c_ef,
-        V.c_ef, V.c_ef, V.wrap, V.c_ef, V.wrap, V.wrap, V.poison, V.poison)
+        V.c_ef, V.c_ef, V.wrap, V.c_ef, V.wrap, V.wrap, V.poison, V.poison,
+        V.c_ef, V.c_ef, V.c_ef, V.c_ef, V.c_ef, V.poison, V.poison)
 
     local cap_section = (protected_init and "_az_capscheck()\n" or "") .. inline_cap_block
 
@@ -1259,8 +1303,8 @@ if not @@CE@@ then @@TRAP@@(nil,@@INSTR@@) end
 local @@CPE@@=(@@IPC@@>1)and(@@INSTR@@[@@IPC@@-1]or 0)or 0
 local @@CK@@=@@NEXTK@@(@@IPC@@,@@CPE@@)
 @@IPC@@=@@IPC@@+1
-local @@CW@@=(@@CE@@-@@CK@@)%17179869184
-if @@CW@@<0 then @@CW@@=@@CW@@+17179869184 end
+local @@CW@@=(@@CE@@-@@CK@@)%(131072*131072)
+if @@CW@@<0 then @@CW@@=@@CW@@+(131072*131072) end
 local @@COP@@,@@CA@@,@@CB@@,@@CC@@,@@CBX@@,@@CSBX@@=@@PARSE@@(@@CW@@,@@CPE@@,@@LAYOUT@@)
 local @@ROK@@=(@@DG_INIT@@+(@@IPC@@-1)*37+@@CPE@@)%256
 @@COP@@=((@@COP@@-@@ROK@@-@@POA@@)*@@POM@@)%256
@@ -1315,9 +1359,9 @@ return _boot[@@MAGIC_BOOT@@](@@ROOTP@@,@@GENV@@,{},...)
         if trap_harness then
             lph_header = string.format("-- [0x%08x%08x]", gen_rng:next32(), gen_rng:next32())
         elseif lph_ver == 14 then
-            lph_header = "-- Generated by AzureVM v3.0.0 (template mode 14)"
+            lph_header = "-- Generated by AzureVM v3.1.0 (template mode 14)"
         else
-            lph_header = "-- This file was protected using Azure VM v3.0.0 (Pure VM - Luraph v15.2 Parity) [https://github.com/LionHub-Pino/AzureVM]"
+            lph_header = "-- This file was protected using Azure VM v3.1.0 (Pure VM - Luraph v15.2 Parity) [https://github.com/LionHub-Pino/AzureVM]"
         end
     else
         if not lph_header:match("^%-%-") then
