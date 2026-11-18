@@ -7,6 +7,30 @@ local Seed    = require("azurevm.frontend.seed")
 
 local Generator = {}
 
+local function obf_num(n, prng)
+    if n == 0 then
+        local r = prng:range(17, 991)
+        return string.format("(%d-%d)", r, r)
+    end
+    local mode = prng:range(1, 3)
+    if mode == 1 then
+        local a = prng:range(13, 251)
+        local b = math.floor(n / a)
+        local c = n - a * b
+        if c >= 0 then
+            return string.format("(%d*%d+%d)", a, b, c)
+        else
+            return string.format("(%d*%d-%d)", a, b, -c)
+        end
+    elseif mode == 2 then
+        local r = prng:range(100, 99999)
+        return string.format("(%d+%d-%d)", n + r, 0, r)
+    else
+        local r = prng:range(100, 99999)
+        return string.format("((%d-%d)+%d)", n + r, r, 0)
+    end
+end
+
 local function build_safe_header(header_text, compact)
     if not header_text or header_text == "" then
         header_text = "Protected by Clean-room Engine"
@@ -54,8 +78,8 @@ local function make_op_handlers()
         TEST = [==[ if (@@M_R@@[@@M_a@@]==nil or @@M_R@@[@@M_a@@]==false)==(@@M_c@@~=0) then @@M_pc@@=@@M_pc@@+1 end ]==],
         TESTSET = [==[ if (@@M_R@@[@@M_b@@]==nil or @@M_R@@[@@M_b@@]==false)==(@@M_c@@~=0) then @@M_pc@@=@@M_pc@@+1 else @@M_R@@[@@M_a@@]=@@M_R@@[@@M_b@@] end ]==],
         CALL = [==[ local @@M_args@@={} local @@M_na@@=(@@M_b@@==0) and (@@M_top@@-@@M_a@@) or (@@M_b@@-1) for @@M_i@@=1,@@M_na@@ do @@M_args@@[@@M_i@@]=@@M_R@@[@@M_a@@+@@M_i@@] end local @@M_res@@={n=0} local function @@M_pk@@(...) return {n=@@M_SEL@@('#',...),...} end @@M_res@@=@@M_pk@@(@@M_R@@[@@M_a@@](@@M_UNP@@(@@M_args@@,1,@@M_na@@))) if @@M_c@@==0 then @@M_top@@=@@M_a@@+@@M_res@@.n-1 for @@M_i@@=1,@@M_res@@.n do @@M_R@@[@@M_a@@+@@M_i@@-1]=@@M_res@@[@@M_i@@] end else for @@M_i@@=1,@@M_c@@-1 do @@M_R@@[@@M_a@@+@@M_i@@-1]=@@M_res@@[@@M_i@@] end end ]==],
-        TAILCALL = [==[ local @@M_args@@={} local @@M_na@@=(@@M_b@@==0) and (@@M_top@@-@@M_a@@) or (@@M_b@@-1) for @@M_i@@=1,@@M_na@@ do @@M_args@@[@@M_i@@]=@@M_R@@[@@M_a@@+@@M_i@@] end @@M_close_uvs@@(0) return @@M_R@@[@@M_a@@](@@M_UNP@@(@@M_args@@,1,@@M_na@@)) ]==],
-        RETURN = [==[ @@M_close_uvs@@(0) if @@M_b@@==0 then local @@M_ret@@={} local @@M_ri@@=1 for @@M_i@@=@@M_a@@,@@M_top@@ do @@M_ret@@[@@M_ri@@]=@@M_R@@[@@M_i@@] @@M_ri@@=@@M_ri@@+1 end return @@M_UNP@@(@@M_ret@@,1,@@M_ri@@-1) elseif @@M_b@@==1 then return else local @@M_ret@@={} local @@M_ri@@=1 for @@M_i@@=@@M_a@@,@@M_a@@+@@M_b@@-2 do @@M_ret@@[@@M_ri@@]=@@M_R@@[@@M_i@@] @@M_ri@@=@@M_ri@@+1 end return @@M_UNP@@(@@M_ret@@,1,@@M_b@@-1) end ]==],
+        TAILCALL = [==[ local @@M_args@@={} local @@M_na@@=(@@M_b@@==0) and (@@M_top@@-@@M_a@@) or (@@M_b@@-1) for @@M_i@@=1,@@M_na@@ do @@M_args@@[@@M_i@@]=@@M_R@@[@@M_a@@+@@M_i@@] end @@M_close_uvs@@(0) local function @@M_pk@@(...) return {n=@@M_SEL@@('#',...),...} end return @@M_RET_SENTINEL@@,@@M_pk@@(@@M_R@@[@@M_a@@](@@M_UNP@@(@@M_args@@,1,@@M_na@@))) ]==],
+        RETURN = [==[ @@M_close_uvs@@(0) if @@M_b@@==0 then local @@M_ret@@={n=0} local @@M_ri@@=1 for @@M_i@@=@@M_a@@,@@M_top@@ do @@M_ret@@[@@M_ri@@]=@@M_R@@[@@M_i@@] @@M_ri@@=@@M_ri@@+1 end @@M_ret@@.n=@@M_ri@@-1 return @@M_RET_SENTINEL@@,@@M_ret@@ elseif @@M_b@@==1 then return @@M_RET_SENTINEL@@,{n=0} else local @@M_ret@@={n=@@M_b@@-1} local @@M_ri@@=1 for @@M_i@@=@@M_a@@,@@M_a@@+@@M_b@@-2 do @@M_ret@@[@@M_ri@@]=@@M_R@@[@@M_i@@] @@M_ri@@=@@M_ri@@+1 end return @@M_RET_SENTINEL@@,@@M_ret@@ end ]==],
         FORPREP = [==[ @@M_R@@[@@M_a@@]=@@M_R@@[@@M_a@@]-@@M_R@@[@@M_a@@+2] @@M_pc@@=@@M_pc@@+@@M_sbx@@ ]==],
         FORLOOP = [==[ local @@M_st@@=@@M_R@@[@@M_a@@+2] local @@M_ix@@=@@M_R@@[@@M_a@@]+@@M_st@@ local @@M_lm@@=@@M_R@@[@@M_a@@+1] @@M_R@@[@@M_a@@]=@@M_ix@@ if (@@M_st@@>0 and @@M_ix@@<=@@M_lm@@) or (@@M_st@@<=0 and @@M_ix@@>=@@M_lm@@) then @@M_R@@[@@M_a@@+3]=@@M_ix@@ @@M_pc@@=@@M_pc@@+@@M_sbx@@ end ]==],
         TFORLOOP = [==[ local @@M_gen@@,@@M_st@@,@@M_in@@=@@M_R@@[@@M_a@@],@@M_R@@[@@M_a@@+1],@@M_R@@[@@M_a@@+2] local function @@M_pk@@(...) return {n=@@M_SEL@@('#',...),...} end local @@M_res@@=@@M_pk@@(@@M_gen@@(@@M_st@@,@@M_in@@)) for @@M_i@@=1,@@M_c@@ do @@M_R@@[@@M_a@@+2+@@M_i@@]=@@M_res@@[@@M_i@@] end if @@M_R@@[@@M_a@@+3]~=nil then @@M_R@@[@@M_a@@+2]=@@M_R@@[@@M_a@@+3] else @@M_pc@@=@@M_pc@@+1 end ]==],
@@ -67,7 +91,7 @@ local function make_op_handlers()
         GETGLOBAL_CALL = [==[ local @@M_fn@@=_G[@@M_get_k@@(@@M_bx@@)] @@M_R@@[@@M_a@@]=@@M_fn@@ local @@M_args@@={} local @@M_na@@=(@@M_cb@@==0) and (@@M_top@@-@@M_a@@) or (@@M_cb@@-1) for @@M_i@@=1,@@M_na@@ do @@M_args@@[@@M_i@@]=@@M_R@@[@@M_a@@+@@M_i@@] end local function @@M_pk@@(...) return {n=@@M_SEL@@('#',...),...} end local @@M_res@@=@@M_pk@@(@@M_fn@@(@@M_UNP@@(@@M_args@@,1,@@M_na@@))) if @@M_cc@@==0 then @@M_top@@=@@M_a@@+@@M_res@@.n-1 for @@M_i@@=1,@@M_res@@.n do @@M_R@@[@@M_a@@+@@M_i@@-1]=@@M_res@@[@@M_i@@] end else for @@M_i@@=1,@@M_cc@@-1 do @@M_R@@[@@M_a@@+@@M_i@@-1]=@@M_res@@[@@M_i@@] end end ]==],
         SELF_CALL = [==[ local @@M_k@@=@@M_rkc@@(@@M_kc@@,@@M_c@@) local @@M_o@@=@@M_R@@[@@M_b@@] @@M_R@@[@@M_a@@+1]=@@M_o@@ local @@M_fn@@=@@M_o@@[@@M_k@@] @@M_R@@[@@M_a@@]=@@M_fn@@ local @@M_args@@={@@M_o@@} local @@M_na@@=(@@M_cb@@==0) and (@@M_top@@-@@M_a@@) or (@@M_cb@@-1) for @@M_i@@=2,@@M_na@@ do @@M_args@@[@@M_i@@]=@@M_R@@[@@M_a@@+@@M_i@@] end local function @@M_pk@@(...) return {n=@@M_SEL@@('#',...),...} end local @@M_res@@=@@M_pk@@(@@M_fn@@(@@M_UNP@@(@@M_args@@,1,@@M_na@@))) if @@M_cc@@==0 then @@M_top@@=@@M_a@@+@@M_res@@.n-1 for @@M_i@@=1,@@M_res@@.n do @@M_R@@[@@M_a@@+@@M_i@@-1]=@@M_res@@[@@M_i@@] end else for @@M_i@@=1,@@M_cc@@-1 do @@M_R@@[@@M_a@@+@@M_i@@-1]=@@M_res@@[@@M_i@@] end end ]==],
         COMPARE_JMP = [==[ local @@M_v1@@=@@M_rkb@@(@@M_kb@@,@@M_b@@) local @@M_v2@@=@@M_rkc@@(@@M_kc@@,@@M_c@@) local @@M_res@@=(@@M_sid@@==1 and @@M_v1@@==@@M_v2@@) or (@@M_sid@@==2 and @@M_v1@@<@@M_v2@@) or (@@M_sid@@==3 and @@M_v1@@<=@@M_v2@@) if @@M_res@@==(@@M_a@@~=0) then @@M_pc@@=@@M_pc@@+@@M_sbx@@ end ]==],
-        MOVE_RETURN = [==[ @@M_R@@[@@M_a@@]=@@M_R@@[@@M_b@@] @@M_close_uvs@@(0) return @@M_R@@[@@M_a@@] ]==],
+        MOVE_RETURN = [==[ @@M_R@@[@@M_a@@]=@@M_R@@[@@M_b@@] @@M_close_uvs@@(0) return @@M_RET_SENTINEL@@,{n=1,@@M_R@@[@@M_a@@]} ]==],
         LOADK_ADD = [==[ @@M_R@@[@@M_a@@]=@@M_R@@[@@M_b@@]+@@M_get_k@@(@@M_bx@@) ]==],
         ARITH_STORE = [==[ local @@M_v1@@=@@M_rkb@@(@@M_kb@@,@@M_b@@) local @@M_v2@@=@@M_rkc@@(@@M_kc@@,@@M_c@@) if @@M_sid@@==4 then @@M_R@@[@@M_a@@]=@@M_v1@@+@@M_v2@@ elseif @@M_sid@@==5 then @@M_R@@[@@M_a@@]=@@M_v1@@-@@M_v2@@ elseif @@M_sid@@==6 then @@M_R@@[@@M_a@@]=@@M_v1@@*@@M_v2@@ elseif @@M_sid@@==7 then @@M_R@@[@@M_a@@]=@@M_v1@@/@@M_v2@@ elseif @@M_sid@@==8 then @@M_R@@[@@M_a@@]=@@M_v1@@%@@M_v2@@ elseif @@M_sid@@==9 then @@M_R@@[@@M_a@@]=@@M_v1@@^@@M_v2@@ end ]==],
         GETTABLE_ADD = [==[ local @@M_k@@=@@M_rkc@@(@@M_kc@@,@@M_c@@) @@M_R@@[@@M_a@@]=@@M_R@@[@@M_b@@][@@M_k@@]+@@M_get_k@@(@@M_bx@@) ]==],
@@ -145,7 +169,7 @@ local %s={}
 local _oi=1
 local _bl=#%s
 for _i=1,_bl,5 do
- local _v=(%s[string.byte(%s,_i)]*52200625)+(%s[string.byte(%s,_i+1)]*614125)+(%s[string.byte(%s,_i+2)]*7225)+(%s[string.byte(%s,_i+3)]*85)+%s[string.byte(%s,_i+4)]
+ local _v=(%s[string.byte(%s,_i)]*%s)+(%s[string.byte(%s,_i+1)]*%s)+(%s[string.byte(%s,_i+2)]*%s)+(%s[string.byte(%s,_i+3)]*%s)+%s[string.byte(%s,_i+4)]
  local _b4=_v%%256 _v=math.floor(_v/256)
  local _b3=_v%%256 _v=math.floor(_v/256)
  local _b2=_v%%256 local _b1=math.floor(_v/256)
@@ -153,12 +177,12 @@ for _i=1,_bl,5 do
  _oi=_oi+4
 end
 local _raw=table.concat(%s)
-if %d>0 then _raw=string.sub(_raw,1,-%d-1) end
+if %s>0 then _raw=string.sub(_raw,1,-%s-1) end
 local %s={}
-local %s=%d
+local %s=%s
 for _i=1,#_raw do
- %s=(%s*65539+%d+_i)%%4294967296
- local _ks=math.floor(%s/65536)%%256
+ %s=(%s*%s+%s+_i)%%%s
+ local _ks=math.floor(%s/%s)%%256
  local _db=(%s[string.byte(_raw,_i)]-_ks)%%256
  if _db<0 then _db=_db+256 end
  %s[_i]=%s[_db]
@@ -169,7 +193,7 @@ for _i=1,#%s do
  %s=(%s+string.byte(%s,_i))%%65521
  %s=(%s+%s)%%65521
 end
-if %s*65536+%s~=%d then error("%s",0) end
+if %s*65536+%s~=%s then error("%s",0) end
 local _d1,_d2,_d3,_d4=string.byte(%s,1,4)
 local _doff=_d1+_d2*256+_d3*65536+_d4*16777216
 local _n1,_n2,_n3,_n4=string.byte(%s,_doff,_doff+3)
@@ -188,18 +212,18 @@ end
         alp_v, l_open, encoded_data.a85_alpha, l_close,
         b85m_v, b85m_v, alp_v,
         out_v, blob_v,
-        b85m_v, blob_v, b85m_v, blob_v, b85m_v, blob_v, b85m_v, blob_v, b85m_v, blob_v,
+        b85m_v, blob_v, obf_num(52200625, prng), b85m_v, blob_v, obf_num(614125, prng), b85m_v, blob_v, obf_num(7225, prng), b85m_v, blob_v, obf_num(85, prng), b85m_v, blob_v,
         out_v, vtab_v, out_v, vtab_v, out_v, vtab_v, out_v, vtab_v,
-        out_v, encoded_data.pad, encoded_data.pad,
-        out_v, st_v, encoded_data.stream_k0,
-        st_v, st_v, encoded_data.stream_k1,
-        st_v, isb_v,
+        out_v, obf_num(encoded_data.pad, prng), obf_num(encoded_data.pad, prng),
+        out_v, st_v, obf_num(encoded_data.stream_k0, prng),
+        st_v, st_v, obf_num(65539, prng), obf_num(encoded_data.stream_k1, prng), obf_num(4294967296, prng),
+        st_v, obf_num(65536, prng), isb_v,
         out_v, vtab_v,
         bin_v, out_v,
         chka_v, chkb_v, bin_v,
         chka_v, chka_v, bin_v,
         chkb_v, chkb_v, chka_v,
-        chkb_v, chka_v, encoded_data.checksum, err_payload,
+        chkb_v, chka_v, obf_num(encoded_data.checksum, prng), err_payload,
         bin_v, bin_v, pto_v, bin_v, pto_v
     )
 
@@ -228,20 +252,27 @@ end
     end
     prng:shuffle(dispatch_list)
 
-    local disp_parts = {}
+    local spn_a = prng:range(1, 127) * 2 + 1
+    local spn_b = prng:range(0, 255)
+    local disp_parts = { "local @@M_dtbl@@={}" }
     for i = 1, #dispatch_list do
         local item = dispatch_list[i]
-        local cond = (item.id1 == item.id2)
-            and string.format("@@M_op@@==%d", item.id1)
-            or string.format("(@@M_op@@==%d or @@M_op@@==%d)", item.id1, item.id2)
-        if i == 1 then
-            disp_parts[i] = "if " .. cond .. " then " .. item.code
-        else
-            disp_parts[i] = "elseif " .. cond .. " then " .. item.code
+        local fn_var = "@@M_h" .. i .. "@@"
+        disp_parts[#disp_parts + 1] = string.format("local function %s() %s end", fn_var, item.code)
+        local s1 = (item.id1 * spn_a + spn_b) % 256
+        disp_parts[#disp_parts + 1] = string.format("@@M_dtbl@@[%s]=%s", obf_num(s1, prng), fn_var)
+        if item.id2 ~= item.id1 then
+            local s2 = (item.id2 * spn_a + spn_b) % 256
+            disp_parts[#disp_parts + 1] = string.format("@@M_dtbl@@[%s]=%s", obf_num(s2, prng), fn_var)
         end
     end
-    disp_parts[#disp_parts + 1] = "end"
-    local dispatch_chain = table.concat(disp_parts, "\n")
+    local dispatch_table_init = table.concat(disp_parts, "\n")
+    local spn_a_expr = obf_num(spn_a, prng)
+    local spn_b_expr = obf_num(spn_b, prng)
+    local k1_c1 = obf_num(1103515245, prng)
+    local k1_c2 = obf_num(2654435761, prng)
+    local k2_c1 = obf_num(1664525, prng)
+    local k2_c2 = obf_num(2246822519, prng)
 
     local vm_body = string.format([===[
 local @@M_BYTE@@,@@M_SUB@@,@@M_FLR@@,@@M_CAT@@,@@M_SEL@@=string.byte,string.sub,math.floor,table.concat,select
@@ -352,30 +383,37 @@ local function @@M_make_closure@@(@@M_pid@@,@@M_inherited_uvs@@)
    if not @@M_u@@ then @@M_u@@={[1]=nil,open=true,stk=@@M_R@@,reg=@@M_r@@} @@M_open_uvs@@[@@M_r@@]=@@M_u@@ end
    return @@M_u@@
   end
+  local @@M_RET_SENTINEL@@={}
+  local @@M_a@@,@@M_b@@,@@M_c@@,@@M_bx@@,@@M_sbx@@,@@M_kb@@,@@M_kc@@,@@M_sid@@,@@M_cb@@,@@M_cc@@
+%s
   while @@M_pc@@<=@@M_ni@@ do
    local @@M_ioff@@=@@M_ibase@@+(@@M_pc@@-1)*12
    local @@M_ew1@@=@@M_ru48@@(@@M_ioff@@)
    local @@M_ew2@@=@@M_ru48@@(@@M_ioff@@+6)
-   local @@M_k1@@=((@@M_ek@@%%65536)*1103515245+@@M_pc@@*2654435761)%%2199023255552
-   local @@M_k2@@=((@@M_ek@@%%65536)*1664525+@@M_pc@@*2246822519)%%274877906944
+   local @@M_k1@@=((@@M_ek@@%%65536)*%s+@@M_pc@@*%s)%%2199023255552
+   local @@M_k2@@=((@@M_ek@@%%65536)*%s+@@M_pc@@*%s)%%274877906944
    @@M_pc@@=@@M_pc@@+1
    local @@M_w1@@=(@@M_ew1@@-@@M_k1@@)%%2199023255552
    if @@M_w1@@<0 then @@M_w1@@=@@M_w1@@+2199023255552 end
    local @@M_w2@@=(@@M_ew2@@-@@M_k2@@)%%274877906944
    if @@M_w2@@<0 then @@M_w2@@=@@M_w2@@+274877906944 end
    local @@M_op@@=@@M_w1@@%%256 @@M_w1@@=@@M_FLR@@(@@M_w1@@/256)
-   local @@M_a@@=@@M_w1@@%%512 @@M_w1@@=@@M_FLR@@(@@M_w1@@/512)
-   local @@M_b@@=@@M_w1@@%%512 @@M_w1@@=@@M_FLR@@(@@M_w1@@/512)
-   local @@M_c@@=@@M_w1@@%%512 @@M_w1@@=@@M_FLR@@(@@M_w1@@/512)
-   local @@M_kb@@=(@@M_w1@@%%2==1) @@M_w1@@=@@M_FLR@@(@@M_w1@@/2)
-   local @@M_kc@@=(@@M_w1@@%%2==1) @@M_w1@@=@@M_FLR@@(@@M_w1@@/2)
-   local @@M_sid@@=@@M_w1@@%%16
+   @@M_a@@=@@M_w1@@%%512 @@M_w1@@=@@M_FLR@@(@@M_w1@@/512)
+   @@M_b@@=@@M_w1@@%%512 @@M_w1@@=@@M_FLR@@(@@M_w1@@/512)
+   @@M_c@@=@@M_w1@@%%512 @@M_w1@@=@@M_FLR@@(@@M_w1@@/512)
+   @@M_kb@@=(@@M_w1@@%%2==1) @@M_w1@@=@@M_FLR@@(@@M_w1@@/2)
+   @@M_kc@@=(@@M_w1@@%%2==1) @@M_w1@@=@@M_FLR@@(@@M_w1@@/2)
+   @@M_sid@@=@@M_w1@@%%16
    local @@M_bxs@@=@@M_w2@@%%1048576 @@M_w2@@=@@M_FLR@@(@@M_w2@@/1048576)
-   local @@M_cb@@=@@M_w2@@%%512 @@M_w2@@=@@M_FLR@@(@@M_w2@@/512)
-   local @@M_cc@@=@@M_w2@@%%512
-   local @@M_bx@@=@@M_bxs@@
-   local @@M_sbx@@=@@M_bxs@@-131072
-%s
+   @@M_cb@@=@@M_w2@@%%512 @@M_w2@@=@@M_FLR@@(@@M_w2@@/512)
+   @@M_cc@@=@@M_w2@@%%512
+   @@M_bx@@=@@M_bxs@@
+   @@M_sbx@@=@@M_bxs@@-131072
+   local @@M_h@@=@@M_dtbl@@[((@@M_op@@*%s+%s)%%256)]
+   if @@M_h@@ then
+    local @@M_rf@@,@@M_rv@@=@@M_h@@()
+    if @@M_rf@@==@@M_RET_SENTINEL@@ then return @@M_UNP@@(@@M_rv@@,1,@@M_rv@@.n) end
+   end
    @@M_ew1@@=0 @@M_ew2@@=0 @@M_w1@@=0 @@M_w2@@=0 @@M_op@@=0 @@M_a@@=0 @@M_b@@=0 @@M_c@@=0 @@M_bx@@=0 @@M_sbx@@=0
   end
   @@M_close_uvs@@(0)
@@ -387,7 +425,9 @@ return @@M_make_closure@@(%d,{})(...)
         bin_v, bin_v, bin_v, bin_v,
         pto_v, bin_v, bin_v, bin_v, bin_v, bin_v,
         bin_v, isb_v, vtab_v,
-        dispatch_chain,
+        dispatch_table_init,
+        k1_c1, k1_c2, k2_c1, k2_c2,
+        spn_a_expr, spn_b_expr,
         encoded_data.root_id
     )
 

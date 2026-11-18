@@ -331,6 +331,9 @@ local presets = {
 		PrettyPrint = false,
 		Seed = 0,
 		Steps = {
+			{ Name = "MixedBooleanArithmetic", Settings = { Threshold = 0.6, MaxTransforms = 24 } },
+			{ Name = "OpaquePredicates", Settings = { Threshold = 0.4, MaxPerBlock = 2 } },
+			{ Name = "DeepControlFlowFlattening", Settings = { Threshold = 1.0, MinStatements = 3, ShuffleStates = true, OpaqueDispatch = true, MaxStates = 128 } },
 			{ Name = "SplitStrings", Settings = {} },
 			{ Name = "NumbersToExpressions", Settings = { NumberRepresentationMutation = true } },
 			{ Name = "AzureVM", Settings = {
