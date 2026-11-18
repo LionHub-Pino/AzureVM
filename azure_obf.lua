@@ -1,7 +1,7 @@
 #!/usr/bin/env lua
 --[[
     AzureObf - Lua 5.1 VM-based obfuscator
-    Built on Prometheus; preset names are AzureVM compatibility labels.
+    Clean-room Pure Lua implementation without Prometheus dependency.
 ]]
 
 local function script_path()
@@ -10,10 +10,11 @@ local function script_path()
 end
 
 local base_dir = script_path()
-package.path = base_dir .. "src/?.lua;" .. base_dir .. "src/?/init.lua;" .. base_dir .. "prometheus/src/?.lua;" .. base_dir .. "prometheus/src/?/init.lua;" .. package.path
+package.path = base_dir .. "src/?.lua;" .. base_dir .. "src/?/init.lua;" .. package.path
 
-local AzureVM = require("prometheus.azure_vm")
-local Pipeline = require("prometheus.pipeline")
+local AzureVM  = require("azurevm")
+local Pipeline = require("azurevm.pipeline")
+local Seed     = require("azurevm.frontend.seed")
 
 local BANNER = [[
 ================================================================================
@@ -76,7 +77,7 @@ end
 local input_file = nil
 local output_file = nil
 local preset = "Luraph"
-local seed = require("prometheus.azure_vm.seed").random()
+local seed = Seed.random()
 local header_text = nil
 local compact = false
 local retry_count = nil
@@ -189,6 +190,9 @@ if not f_in then
 end
 local source_code = f_in:read("*a")
 f_in:close()
+if not source_code or #source_code == 0 then
+    fail("Input file is empty (0 bytes): " .. input_file)
+end
 
 print(BANNER)
 print(string.format("[*] Target Script : %s (%d bytes)", input_file, #source_code))
@@ -203,20 +207,12 @@ print(string.format("[*] Template Mode : AzureVM %d", lph_ver))
 print(string.format("[*] PRNG Seed     : %d", seed))
 print("")
 
-local Transpiler = require("prometheus.azure_vm.transpiler")
-
 local clock_start = os.clock()
 
-local compile_source = source_code
-if not loadstring(compile_source) then
-    compile_source = Transpiler.transpile(compile_source)
-end
-local final_code
-
--- For AzureGod: Apply AST mutation on raw source FIRST, then compile into VM
-print("[1/2] Loading Prometheus presets...")
-
+print("[1/2] Loading preset configuration...")
 if header_text or compact then
+    pipeline_config.Header = header_text
+    pipeline_config.Compact = compact
     for _, step in ipairs(pipeline_config.Steps or {}) do
         if step.Name == "AzureVM" then
             step.Settings = step.Settings or {}
@@ -227,12 +223,17 @@ if header_text or compact then
 end
 
 print("[2/2] Applying obfuscation pipeline...")
-local Pipeline = require("prometheus.pipeline")
 local pipeline = Pipeline:fromConfig(pipeline_config)
 pipeline.Seed = seed
 pipeline.seed = seed
-final_code = pipeline:apply(compile_source)
 
+local ok_run, final_code_or_err = pcall(function()
+    return pipeline:apply(source_code)
+end)
+
+if not ok_run then
+    fail(tostring(final_code_or_err))
+end
 
 local elapsed = os.clock() - clock_start
 
@@ -242,10 +243,10 @@ if not f_out then
     io.stderr:write("[-] Error: Cannot write to output file: " .. output_file .. "\n")
     os.exit(1)
 end
-f_out:write(final_code)
+f_out:write(final_code_or_err)
 f_out:close()
 
 print("")
 print(string.format("[+] Obfuscation successfully completed in %.2f seconds!", elapsed))
-print(string.format("[+] Output File: %s (%d bytes)", output_file, #final_code))
+print(string.format("[+] Output File: %s (%d bytes)", output_file, #final_code_or_err))
 print("[+] AzureVM output generated. Run tests before deploying to your target runtime.")
