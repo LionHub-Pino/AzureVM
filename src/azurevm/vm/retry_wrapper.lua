@@ -64,9 +64,12 @@ function RetryWrapper.wrap(source, count, is_compact, seed_val)
         rvar(), rvar(), rvar(), rvar(), rvar(), rvar(), rvar(), rvar(), rvar(), rvar(), rvar(), rvar(), rvar(), rvar(), rvar()
 
     local err_msg = "string.char(83,97,102,101,82,101,116,114,121,87,114,97,112,112,101,114,32,114,101,113,117,105,114,101,115,32,112,99,97,108,108,32,111,114,32,120,112,99,97,108,108)"
+    local fn_str  = "string.char(102,117,110,99,116,105,111,110)"
+    local uq_str  = "string.char(117,110,112,97,99,107,32,114,101,113,117,105,114,101,100)"
     local wrapped = string.format(
-        'return(function(...)local %s,%s,%s=type,error,select local %s=string.char(35)local %s=unpack or(table and table.unpack)local %s,%s=xpcall,pcall local _s_fn,_s_uq="function","unpack required" if %s(%s)~=_s_fn then %s(_s_uq,0)end if %s(%s)~=_s_fn and %s(%s)~=_s_fn then %s(%s,0)end local function %s(...)return{n=%s(%s,...),...}end local %s=%s(...)local function %s(...) %s end local %s for %s=1,%d do local function %s()return %s(%s(%s,1,%s.n))end local %s if %s(%s)==_s_fn then %s=%s(%s(%s,function(%s)return %s end))else %s=%s(%s(%s))end if %s[1]then return %s(%s,2,%s.n)end %s=%s[2] end %s(%s,0)end)(...);',
+        'return(function(...)local %s,%s,%s=type,error,select local %s=string.char(35)local %s=unpack or(table and table.unpack)local %s,%s=xpcall,pcall local _s_fn,_s_uq=%s,%s if %s(%s)~=_s_fn then %s(_s_uq,0)end if %s(%s)~=_s_fn and %s(%s)~=_s_fn then %s(%s,0)end local function %s(...)return{n=%s(%s,...),...}end local %s=%s(...)local function %s(...) %s end local %s for %s=1,%d do local function %s()return %s(%s(%s,1,%s.n))end local %s if %s(%s)==_s_fn then %s=%s(%s(%s,function(%s)return %s end))else %s=%s(%s(%s))end if %s[1]then return %s(%s,2,%s.n)end %s=%s[2] end %s(%s,0)end)(...);',
         _tp, _err, _sel, _sh, _unp, _xc, _pc,
+        fn_str, uq_str,
         _tp, _unp, _err,
         _tp, _xc, _tp, _pc, _err, err_msg,
         _pck, _sel, _sh,

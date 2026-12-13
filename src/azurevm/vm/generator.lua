@@ -16,24 +16,33 @@ local function obf_num(n, prng)
     if mode == 1 then
         local a = prng:range(13, 251)
         local b = math.floor(n / a)
-        local c = n - a * b
-        if c >= 0 then
-            return string.format("(%d*%d+%d)", a, b, c)
-        else
-            return string.format("(%d*%d-%d)", a, b, -c)
+        if b >= 3 then
+            local c = n - a * b
+            if c == 0 then
+                b = b - 1
+                c = a
+            end
+            if c > 0 then
+                return string.format("(%d*%d+%d)", a, b, c)
+            else
+                return string.format("(%d*%d-%d)", a, b, -c)
+            end
         end
-    elseif mode == 2 then
-        local r = prng:range(100, 99999)
-        return string.format("(%d+%d-%d)", n + r, 0, r)
+    end
+    if mode == 2 then
+        local r1 = prng:range(111, 99999)
+        local r2 = prng:range(17, 991)
+        return string.format("(%d-%d+%d)", n + r1 - r2, r1, r2)
     else
-        local r = prng:range(100, 99999)
-        return string.format("((%d-%d)+%d)", n + r, r, 0)
+        local r1 = prng:range(101, 50000)
+        local r2 = prng:range(13, 997)
+        return string.format("((%d+%d)-%d)", n + r1, r2, r1 + r2)
     end
 end
 
 local function build_safe_header(header_text, compact)
     if not header_text or header_text == "" then
-        header_text = "This file was protected using Azure VM v6.1.0 [Protected]"
+        header_text = "This file was protected using Azure VM v6.2.0 [Protected]"
     end
     local safe_hdr = header_text:gsub("[\r\n]+", " ")
     if compact then
@@ -189,14 +198,49 @@ function Generator.emit(encoded_data, options)
         return rand_ident()
     end
 
-    local isb_parts = {}
+    local s1_arr, s2_arr = {}, {}
     for i = 0, 255 do
-        isb_parts[i + 1] = string.format("[%d]=%d", i, encoded_data.inv_sbox[i])
+        s1_arr[i + 1] = i
+        s2_arr[i + 1] = i
     end
-    local isb_lit = "{" .. table.concat(isb_parts, ",") .. "}"
+    prng:shuffle(s1_arr)
+    prng:shuffle(s2_arr)
+    local spn_s1, spn_s2 = {}, {}
+    for i = 0, 255 do
+        spn_s1[i] = s1_arr[i + 1]
+        spn_s2[i] = s2_arr[i + 1]
+    end
+
+    -- Pack inv_sbox (256B) + spn_s1 (256B) + spn_s2 (256B) into an LCG-masked Base85 string (zero {[0]=...} tables)
+    local sb_k0  = prng:range(100000, 2000000000)
+    local sb_k1  = prng:range(100000, 2000000000)
+    local sb_mul = prng:range(2000, 131071) * 2 + 1
+    local sb_raw = {}
+    local sb_st = sb_k0
+    local function push_sb(val)
+        local idx = #sb_raw + 1
+        sb_st = (sb_st * sb_mul + sb_k1 + idx) % 4294967296
+        local ks = math.floor(sb_st / 65536) % 256
+        sb_raw[idx] = string.char((val + ks) % 256)
+    end
+    for i = 0, 255 do push_sb(encoded_data.inv_sbox[i]) end
+    for i = 0, 255 do push_sb(spn_s1[i]) end
+    for i = 0, 255 do push_sb(spn_s2[i]) end
+    local sb_blob = encoded_data.base85_encode(table.concat(sb_raw), encoded_data.a85_alpha)
+
+    -- Split main Base85 blob into 4 shuffled chunks
+    local full_blob = encoded_data.blob
+    local blen = #full_blob
+    local c_sz = math.max(1, math.floor(blen / 4))
+    local b_chunks = {
+        full_blob:sub(1, c_sz),
+        full_blob:sub(c_sz + 1, c_sz * 2),
+        full_blob:sub(c_sz * 2 + 1, c_sz * 3),
+        full_blob:sub(c_sz * 3 + 1),
+    }
 
     local eqs = "==="
-    while encoded_data.blob:find("]" .. eqs .. "]", 1, true) or encoded_data.a85_alpha:find("]" .. eqs .. "]", 1, true) do
+    while full_blob:find("]" .. eqs .. "]", 1, true) or encoded_data.a85_alpha:find("]" .. eqs .. "]", 1, true) or sb_blob:find("]" .. eqs .. "]", 1, true) do
         eqs = eqs .. "="
     end
     local l_open = "[" .. eqs .. "["
@@ -206,6 +250,8 @@ function Generator.emit(encoded_data, options)
     local pto_v    = ng()
     local vtab_v   = ng()
     local isb_v    = ng()
+    local spn1_v   = ng()
+    local spn2_v   = ng()
     local blob_v   = ng()
     local alp_v    = ng()
     local b85m_v   = ng()
@@ -213,31 +259,54 @@ function Generator.emit(encoded_data, options)
     local out_v    = ng()
     local chka_v   = ng()
     local chkb_v   = ng()
+    local adiff_v  = ng()
     local poison_v = ng()
 
     local stream_mul = encoded_data.stream_mul or 65539
     local err_payload = "string.char(65,122,117,114,101,86,77,32,112,97,121,108,111,97,100,32,105,110,116,101,103,114,105,116,121,32,99,104,101,99,107,32,102,97,105,108,101,100)"
 
+    local chunk_vars = { ng(), ng(), ng(), ng() }
+    local chunk_assigns = {}
+    for ci = 1, 4 do
+        chunk_assigns[ci] = string.format("local %s=%s%s%s", chunk_vars[ci], l_open, b_chunks[ci], l_close)
+    end
+    prng:shuffle(chunk_assigns)
+    local chunk_init = table.concat(chunk_assigns, "\n") .. string.format("\nlocal %s=table.concat({%s,%s,%s,%s})", blob_v, chunk_vars[1], chunk_vars[2], chunk_vars[3], chunk_vars[4])
+
     local decoder_code = string.format([===[
 local %s={}
 for @@M_di@@=0,255 do %s[@@M_di@@]=string.char(@@M_di@@) end
-local %s=%s
-local %s=%s%s%s
+%s
 local %s=%s%s%s
 local %s={}
 for @@M_di@@=1,85 do %s[string.byte(%s,@@M_di@@)]=@@M_di@@-1 end
-local %s={}
-local @@M_oi@@=1
-local @@M_bl@@=#%s
-for @@M_di@@=1,@@M_bl@@,5 do
- local @@M_dv@@=(%s[string.byte(%s,@@M_di@@)]*%s)+(%s[string.byte(%s,@@M_di@@+1)]*%s)+(%s[string.byte(%s,@@M_di@@+2)]*%s)+(%s[string.byte(%s,@@M_di@@+3)]*%s)+%s[string.byte(%s,@@M_di@@+4)]
- local @@M_db4@@=@@M_dv@@%%256 @@M_dv@@=math.floor(@@M_dv@@/256)
- local @@M_db3@@=@@M_dv@@%%256 @@M_dv@@=math.floor(@@M_dv@@/256)
- local @@M_db2@@=@@M_dv@@%%256 local @@M_db1@@=math.floor(@@M_dv@@/256)
- %s[@@M_oi@@]=%s[@@M_db1@@] %s[@@M_oi@@+1]=%s[@@M_db2@@] %s[@@M_oi@@+2]=%s[@@M_db3@@] %s[@@M_oi@@+3]=%s[@@M_db4@@]
- @@M_oi@@=@@M_oi@@+4
+local function @@M_b85d@@(@@M_bs@@)
+ local @@M_bt@@={}
+ local @@M_oi@@=1
+ local @@M_bl@@=#@@M_bs@@
+ for @@M_di@@=1,@@M_bl@@,5 do
+  local @@M_dv@@=(%s[string.byte(@@M_bs@@,@@M_di@@)]*%s)+(%s[string.byte(@@M_bs@@,@@M_di@@+1)]*%s)+(%s[string.byte(@@M_bs@@,@@M_di@@+2)]*%s)+(%s[string.byte(@@M_bs@@,@@M_di@@+3)]*%s)+%s[string.byte(@@M_bs@@,@@M_di@@+4)]
+  local @@M_db4@@=@@M_dv@@%%256 @@M_dv@@=math.floor(@@M_dv@@/256)
+  local @@M_db3@@=@@M_dv@@%%256 @@M_dv@@=math.floor(@@M_dv@@/256)
+  local @@M_db2@@=@@M_dv@@%%256 local @@M_db1@@=math.floor(@@M_dv@@/256)
+  @@M_bt@@[@@M_oi@@]=%s[@@M_db1@@] @@M_bt@@[@@M_oi@@+1]=%s[@@M_db2@@] @@M_bt@@[@@M_oi@@+2]=%s[@@M_db3@@] @@M_bt@@[@@M_oi@@+3]=%s[@@M_db4@@]
+  @@M_oi@@=@@M_oi@@+4
+ end
+ return table.concat(@@M_bt@@)
 end
-local @@M_raw@@=table.concat(%s)
+local @@M_sbr@@=@@M_b85d@@(%s%s%s)
+local %s,%s,%s={},{},{}
+local @@M_sbst@@=%s
+for @@M_di@@=1,768 do
+ @@M_sbst@@=(@@M_sbst@@*%s+%s+@@M_di@@)%%%s
+ local @@M_sbks@@=math.floor(@@M_sbst@@/%s)%%256
+ local @@M_sbv@@=(string.byte(@@M_sbr@@,@@M_di@@)-@@M_sbks@@)%%256
+ if @@M_sbv@@<0 then @@M_sbv@@=@@M_sbv@@+256 end
+ if @@M_di@@<=256 then %s[@@M_di@@-1]=@@M_sbv@@
+ elseif @@M_di@@<=512 then %s[@@M_di@@-257]=@@M_sbv@@
+ else %s[@@M_di@@-513]=@@M_sbv@@ end
+end
+local @@M_raw@@=@@M_b85d@@(%s)
 if %s>0 then @@M_raw@@=string.sub(@@M_raw@@,1,-%s-1) end
 local %s={}
 local %s=%s
@@ -254,7 +323,8 @@ for @@M_di@@=1,#%s do
  %s=(%s+string.byte(%s,@@M_di@@))%%65521
  %s=(%s+%s)%%65521
 end
-if %s*65536+%s~=%s then error(%s,0) end
+local %s=%s*65536+%s-%s
+if %s~=0 then error(%s,0) end
 local @@M_d1@@,@@M_d2@@,@@M_d3@@,@@M_d4@@=string.byte(%s,1,4)
 local @@M_doff@@=@@M_d1@@+@@M_d2@@*256+@@M_d3@@*65536+@@M_d4@@*16777216
 local @@M_dn1@@,@@M_dn2@@,@@M_dn3@@,@@M_dn4@@=string.byte(%s,@@M_doff@@,@@M_doff@@+3)
@@ -268,14 +338,19 @@ for @@M_di@@=1,@@M_dnp@@ do
 end
 ]===],
         vtab_v, vtab_v,
-        isb_v, isb_lit,
-        blob_v, l_open, encoded_data.blob, l_close,
+        chunk_init,
         alp_v, l_open, encoded_data.a85_alpha, l_close,
         b85m_v, b85m_v, alp_v,
-        out_v, blob_v,
-        b85m_v, blob_v, obf_num(52200625, prng), b85m_v, blob_v, obf_num(614125, prng), b85m_v, blob_v, obf_num(7225, prng), b85m_v, blob_v, obf_num(85, prng), b85m_v, blob_v,
-        out_v, vtab_v, out_v, vtab_v, out_v, vtab_v, out_v, vtab_v,
-        out_v, obf_num(encoded_data.pad, prng), obf_num(encoded_data.pad, prng),
+        b85m_v, obf_num(52200625, prng), b85m_v, obf_num(614125, prng), b85m_v, obf_num(7225, prng), b85m_v, obf_num(85, prng), b85m_v,
+        vtab_v, vtab_v, vtab_v, vtab_v,
+        l_open, sb_blob, l_close,
+        isb_v, spn1_v, spn2_v,
+        obf_num(sb_k0, prng),
+        obf_num(sb_mul, prng), obf_num(sb_k1, prng), obf_num(4294967296, prng),
+        obf_num(65536, prng),
+        isb_v, spn1_v, spn2_v,
+        blob_v,
+        obf_num(encoded_data.pad, prng), obf_num(encoded_data.pad, prng),
         out_v, st_v, obf_num(encoded_data.stream_k0, prng),
         st_v, st_v, obf_num(stream_mul, prng), obf_num(encoded_data.stream_k1, prng), obf_num(4294967296, prng),
         st_v, obf_num(65536, prng), isb_v,
@@ -284,11 +359,12 @@ end
         chka_v, chkb_v, bin_v,
         chka_v, chka_v, bin_v,
         chkb_v, chkb_v, chka_v,
-        chkb_v, chka_v, obf_num(encoded_data.checksum, prng), err_payload,
+        adiff_v, chkb_v, chka_v, obf_num(encoded_data.checksum, prng),
+        adiff_v, err_payload,
         bin_v, bin_v, pto_v, bin_v, pto_v
     )
 
-    local wrapped_boot = Runtime.wrap(decoder_code, { bin_v, pto_v, vtab_v, isb_v }, options, ng, nil, poison_v)
+    local wrapped_boot = Runtime.wrap(decoder_code, { bin_v, pto_v, vtab_v, isb_v, spn1_v, spn2_v, adiff_v }, options, ng, nil, poison_v)
 
     local handlers = make_op_handlers()
     local variants = make_op_variants()
@@ -312,7 +388,7 @@ end
             end
         end
     end
-    local target_decoys = math.max(10, math.min(40, math.floor((options.DecoyDensity or 1.0) * 16)))
+    local target_decoys = math.max(12, math.min(48, math.floor((options.DecoyDensity or 1.0) * 20)))
     local decoy_count = math.min(target_decoys, #encoded_data.isa.decoy_ids)
     for d_i = 1, decoy_count do
         local did = encoded_data.isa.decoy_ids[d_i]
@@ -322,25 +398,6 @@ end
         }
     end
     prng:shuffle(dispatch_list)
-
-    -- Keyed 2-round SPN S-Box bijection (strict permutation on 0..255, non-affine)
-    local s1_arr, s2_arr = {}, {}
-    for i = 0, 255 do
-        s1_arr[i + 1] = i
-        s2_arr[i + 1] = i
-    end
-    prng:shuffle(s1_arr)
-    prng:shuffle(s2_arr)
-    local spn_s1, spn_s2 = {}, {}
-    local s1_parts, s2_parts = {}, {}
-    for i = 0, 255 do
-        spn_s1[i] = s1_arr[i + 1]
-        spn_s2[i] = s2_arr[i + 1]
-        s1_parts[i + 1] = string.format("[%d]=%d", i, spn_s1[i])
-        s2_parts[i + 1] = string.format("[%d]=%d", i, spn_s2[i])
-    end
-    local spn_s1_lit = "{" .. table.concat(s1_parts, ",") .. "}"
-    local spn_s2_lit = "{" .. table.concat(s2_parts, ",") .. "}"
 
     local spn_rk1 = prng:range(1, 254)
     local spn_m1  = prng:range(1, 127) * 2 + 1
@@ -373,10 +430,34 @@ end
     local spn_rk3_expr = obf_num(spn_rk3, prng)
     local str_c1_expr  = obf_num(encoded_data.str_c1 or 37, prng)
     local str_c2_expr  = obf_num(encoded_data.str_c2 or 11, prng)
+    local w_mix_expr   = obf_num(encoded_data.w_mix or 1001, prng)
     local k1_c1 = obf_num(encoded_data.k1_c1 or 1103515245, prng)
     local k1_c2 = obf_num(encoded_data.k1_c2 or 2654435761, prng)
     local k2_c1 = obf_num(encoded_data.k2_c1 or 1664525, prng)
     local k2_c2 = obf_num(encoded_data.k2_c2 or 2246822519, prng)
+
+    -- Generate per-build dynamic w1 field decoder from isa.w1_fields
+    local w1_decode_parts = {}
+    for fi, fld in ipairs(encoded_data.isa.w1_fields) do
+        local target_var
+        if fld.name == "op" then target_var = "local @@M_op@@"
+        elseif fld.name == "a" then target_var = "@@M_a@@"
+        elseif fld.name == "b" then target_var = "@@M_b@@"
+        elseif fld.name == "c" then target_var = "@@M_c@@"
+        elseif fld.name == "kb" then target_var = "@@M_kb@@"
+        elseif fld.name == "kc" then target_var = "@@M_kc@@"
+        elseif fld.name == "sid" then target_var = "@@M_sid@@"
+        end
+        if fld.name == "kb" or fld.name == "kc" then
+            w1_decode_parts[#w1_decode_parts + 1] = string.format("%s=(@@M_w1@@%%%d==1)", target_var, fld.radix)
+        else
+            w1_decode_parts[#w1_decode_parts + 1] = string.format("%s=@@M_w1@@%%%d", target_var, fld.radix)
+        end
+        if fi < #encoded_data.isa.w1_fields then
+            w1_decode_parts[#w1_decode_parts + 1] = string.format("@@M_w1@@=@@M_FLR@@(@@M_w1@@/%d)", fld.radix)
+        end
+    end
+    local w1_decode_code = table.concat(w1_decode_parts, " ")
 
     local vm_body = string.format([===[
 local @@M_BYTE@@,@@M_SUB@@,@@M_FLR@@,@@M_CAT@@,@@M_SEL@@,@@M_CHR@@=string.byte,string.sub,math.floor,table.concat,select,string.char
@@ -506,20 +587,14 @@ local @@M_exec@@=setmetatable({},{__call=function(@@M_self@@,@@M_pid@@,@@M_inher
   local @@M_ioff@@=@@M_ibase@@+(@@M_pc@@-1)*12
   local @@M_ew1@@=@@M_ru48@@(@@M_ioff@@)
   local @@M_ew2@@=@@M_ru48@@(@@M_ioff@@+6)
-  local @@M_k1@@=((@@M_ek@@%%65536)*%s+@@M_pc@@*%s+%s*131071)%%2199023255552
-  local @@M_k2@@=((@@M_ek@@%%65536)*%s+@@M_pc@@*%s+%s*65537)%%274877906944
+  local @@M_k1@@=((@@M_ek@@%%65536)*%s+@@M_pc@@*%s+(%s+%s)*131071)%%2199023255552
+  local @@M_k2@@=((@@M_ek@@%%65536)*%s+@@M_pc@@*%s+(@@M_ew1@@%%65536)*%s+(%s+%s)*65537)%%274877906944
   @@M_pc@@=@@M_pc@@+1
   local @@M_w1@@=(@@M_ew1@@-@@M_k1@@)%%2199023255552
   if @@M_w1@@<0 then @@M_w1@@=@@M_w1@@+2199023255552 end
   local @@M_w2@@=(@@M_ew2@@-@@M_k2@@)%%274877906944
   if @@M_w2@@<0 then @@M_w2@@=@@M_w2@@+274877906944 end
-  local @@M_op@@=@@M_w1@@%%256 @@M_w1@@=@@M_FLR@@(@@M_w1@@/256)
-  @@M_a@@=@@M_w1@@%%512 @@M_w1@@=@@M_FLR@@(@@M_w1@@/512)
-  @@M_b@@=@@M_w1@@%%512 @@M_w1@@=@@M_FLR@@(@@M_w1@@/512)
-  @@M_c@@=@@M_w1@@%%512 @@M_w1@@=@@M_FLR@@(@@M_w1@@/512)
-  @@M_kb@@=(@@M_w1@@%%2==1) @@M_w1@@=@@M_FLR@@(@@M_w1@@/2)
-  @@M_kc@@=(@@M_w1@@%%2==1) @@M_w1@@=@@M_FLR@@(@@M_w1@@/2)
-  @@M_sid@@=@@M_w1@@%%16
+  %s
   local @@M_bxs@@=@@M_w2@@%%1048576 @@M_w2@@=@@M_FLR@@(@@M_w2@@/1048576)
   @@M_cb@@=@@M_w2@@%%512 @@M_w2@@=@@M_FLR@@(@@M_w2@@/512)
   @@M_cc@@=@@M_w2@@%%512
@@ -541,13 +616,14 @@ end,__metatable=false})
 end
 return @@M_make_closure@@(%d,{})(...)
 ]===],
-        spn_s1_lit, spn_s2_lit,
+        spn1_v, spn2_v,
         bin_v, bin_v, bin_v, bin_v,
         pto_v, bin_v, bin_v, bin_v, bin_v, bin_v,
         str_c1_expr, str_c2_expr,
         bin_v, isb_v, vtab_v,
         dispatch_table_init,
-        k1_c1, k1_c2, poison_v, k2_c1, k2_c2, poison_v,
+        k1_c1, k1_c2, poison_v, adiff_v, k2_c1, k2_c2, w_mix_expr, poison_v, adiff_v,
+        w1_decode_code,
         spn_rk1_expr, spn_m1_expr, spn_rk2_expr, spn_rk3_expr, poison_v,
         encoded_data.root_id
     )

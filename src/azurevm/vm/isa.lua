@@ -50,8 +50,18 @@ function ISA.new(seed_val)
         decoy_ids[#decoy_ids + 1] = available_ids[i]
     end
 
-    -- Build-randomized field packing shifts
-    -- Normal order: byte 0 = Op, byte 1 = A, byte 2 = B, byte 3 = C
+    -- Build-randomized bitfield packing order for w1 (op:256, a:512, b:512, c:512, kb:2, kc:2, sid:16)
+    local w1_fields = {
+        { name = "op",  radix = 256 },
+        { name = "a",   radix = 512 },
+        { name = "b",   radix = 512 },
+        { name = "c",   radix = 512 },
+        { name = "kb",  radix = 2 },
+        { name = "kc",  radix = 2 },
+        { name = "sid", radix = 16 },
+    }
+    prng:shuffle(w1_fields)
+
     local shift_patterns = {
         { op = 1, a = 256, b = 65536, c = 16777216, bx = 65536 },
         { op = 256, a = 1, b = 65536, c = 16777216, bx = 65536 },
@@ -68,6 +78,7 @@ function ISA.new(seed_val)
         decoy_ids = decoy_ids,
         layout = layout,
         pattern_idx = pattern_idx,
+        w1_fields = w1_fields,
     }
 end
 
