@@ -42,7 +42,7 @@ end
 
 local function build_safe_header(header_text, compact)
     if not header_text or header_text == "" then
-        header_text = "This file was protected using Azure VM v6.2.0 [Protected]"
+        header_text = "This file was protected using Azure VM v7.0.0 [Protected]"
     end
     local safe_hdr = header_text:gsub("[\r\n]+", " ")
     if compact then
@@ -320,8 +320,8 @@ end
 local %s=table.concat(%s)
 local %s,%s=1,0
 for @@M_di@@=1,#%s do
- %s=(%s+string.byte(%s,@@M_di@@))%%65521
- %s=(%s+%s)%%65521
+ %s=(%s+string.byte(%s,@@M_di@@))%%%s
+ %s=(%s+%s)%%%s
 end
 local %s=%s*65536+%s-%s
 if %s~=0 then error(%s,0) end
@@ -357,14 +357,64 @@ end
         out_v, vtab_v,
         bin_v, out_v,
         chka_v, chkb_v, bin_v,
-        chka_v, chka_v, bin_v,
-        chkb_v, chkb_v, chka_v,
+        chka_v, chka_v, bin_v, obf_num(65521, prng),
+        chkb_v, chkb_v, chka_v, obf_num(65521, prng),
         adiff_v, chkb_v, chka_v, obf_num(encoded_data.checksum, prng),
         adiff_v, err_payload,
         bin_v, bin_v, pto_v, bin_v, pto_v
     )
 
     local wrapped_boot = Runtime.wrap(decoder_code, { bin_v, pto_v, vtab_v, isb_v, spn1_v, spn2_v, adiff_v }, options, ng, nil, poison_v)
+
+    -- Shuffled State-Table slot indices (1..13) for VM registers & operands
+    local slot_names = { "R", "a", "b", "c", "bx", "sbx", "kb", "kc", "sid", "cb", "cc", "pc", "top" }
+    local slot_nums = {}
+    for si = 1, #slot_names do slot_nums[si] = si end
+    prng:shuffle(slot_nums)
+    local S_MAP = {}
+    for si, sname in ipairs(slot_names) do
+        S_MAP["@@M_" .. sname .. "@@"] = "@@M_S@@[" .. tostring(slot_nums[si]) .. "]"
+    end
+    local function apply_state_slots(code_str)
+        return (code_str:gsub("@@M_[A-Za-z0-9_]+@@", function(tok)
+            return S_MAP[tok] or tok
+        end))
+    end
+
+    -- Wrap handler code in a runtime-dependent non-linear opaque predicate (cannot be constant-folded)
+    -- Randomly flips polarity (then vs else) so static parsers cannot assume branch position.
+    local function wrap_opaque(code_str, is_decoy)
+        local pkind = prng:range(1, 4)
+        local v1 = prng:range(3, 47)
+        local v2 = prng:range(11, 89)
+        local flip = (prng:range(1, 2) == 1)
+        local dead_reg = prng:range(0, 7)
+        local dead_s = string.format("@@M_S@@[%d][%d]=@@M_S@@[%d][%d]", slot_nums[1], dead_reg, slot_nums[1], (dead_reg + 1) % 8)
+        local pc_ref = S_MAP["@@M_pc@@"]
+        local cond
+        if pkind == 1 then
+            cond = string.format("(((@@M_ek@@%%97)*((@@M_ek@@%%97)+1))%%2==0)")
+        elseif pkind == 2 then
+            cond = string.format("(((%s+%d)^2-%s*%s-%d*%s)==%d)", pc_ref, v1, pc_ref, pc_ref, 2 * v1, pc_ref, v1 * v1)
+        elseif pkind == 3 then
+            cond = string.format("(((@@M_ek@@%%19)*((@@M_ek@@%%19)+1)*((@@M_ek@@%%19)+2))%%6==0)")
+        else
+            cond = string.format("((%s*%s+%d)>0)", pc_ref, pc_ref, v2)
+        end
+        if is_decoy then
+            if flip then
+                return string.format("if not %s then %s else %s end", cond, code_str, dead_s)
+            else
+                return string.format("if %s then %s else %s end", cond, dead_s, code_str)
+            end
+        else
+            if flip then
+                return string.format("if not %s then %s else %s end", cond, dead_s, code_str)
+            else
+                return string.format("if %s then %s else %s end", cond, code_str, dead_s)
+            end
+        end
+    end
 
     local handlers = make_op_handlers()
     local variants = make_op_variants()
@@ -373,28 +423,22 @@ end
         local ids = encoded_data.isa.op_map[op_name]
         if ids then
             local vlist = variants[op_name]
-            if vlist and #ids >= 2 then
-                for vi = 1, #ids do
-                    dispatch_list[#dispatch_list + 1] = {
-                        ids = { ids[vi] },
-                        code = vlist[((vi - 1) % #vlist) + 1],
-                    }
-                end
-            else
+            for vi = 1, #ids do
+                local chosen = (vlist and vlist[((vi - 1) % #vlist) + 1]) or code
                 dispatch_list[#dispatch_list + 1] = {
-                    ids = ids,
-                    code = code,
+                    ids = { ids[vi] },
+                    code = wrap_opaque(apply_state_slots(chosen), false),
                 }
             end
         end
     end
-    local target_decoys = math.max(12, math.min(48, math.floor((options.DecoyDensity or 1.0) * 20)))
+    local target_decoys = math.max(16, math.min(56, math.floor((options.DecoyDensity or 1.0) * 24)))
     local decoy_count = math.min(target_decoys, #encoded_data.isa.decoy_ids)
     for d_i = 1, decoy_count do
         local did = encoded_data.isa.decoy_ids[d_i]
         dispatch_list[#dispatch_list + 1] = {
             ids = { did },
-            code = DECOY_TEMPLATES[prng:range(1, #DECOY_TEMPLATES)],
+            code = wrap_opaque(apply_state_slots(DECOY_TEMPLATES[prng:range(1, #DECOY_TEMPLATES)]), true),
         }
     end
     prng:shuffle(dispatch_list)
@@ -436,17 +480,17 @@ end
     local k2_c1 = obf_num(encoded_data.k2_c1 or 1664525, prng)
     local k2_c2 = obf_num(encoded_data.k2_c2 or 2246822519, prng)
 
-    -- Generate per-build dynamic w1 field decoder from isa.w1_fields
+    -- Generate per-build dynamic w1 field decoder from isa.w1_fields into S_MAP
     local w1_decode_parts = {}
     for fi, fld in ipairs(encoded_data.isa.w1_fields) do
         local target_var
         if fld.name == "op" then target_var = "local @@M_op@@"
-        elseif fld.name == "a" then target_var = "@@M_a@@"
-        elseif fld.name == "b" then target_var = "@@M_b@@"
-        elseif fld.name == "c" then target_var = "@@M_c@@"
-        elseif fld.name == "kb" then target_var = "@@M_kb@@"
-        elseif fld.name == "kc" then target_var = "@@M_kc@@"
-        elseif fld.name == "sid" then target_var = "@@M_sid@@"
+        elseif fld.name == "a" then target_var = S_MAP["@@M_a@@"]
+        elseif fld.name == "b" then target_var = S_MAP["@@M_b@@"]
+        elseif fld.name == "c" then target_var = S_MAP["@@M_c@@"]
+        elseif fld.name == "kb" then target_var = S_MAP["@@M_kb@@"]
+        elseif fld.name == "kc" then target_var = S_MAP["@@M_kc@@"]
+        elseif fld.name == "sid" then target_var = S_MAP["@@M_sid@@"]
         end
         if fld.name == "kb" or fld.name == "kc" then
             w1_decode_parts[#w1_decode_parts + 1] = string.format("%s=(@@M_w1@@%%%d==1)", target_var, fld.radix)
@@ -552,16 +596,17 @@ local @@M_exec@@=setmetatable({},{__call=function(@@M_self@@,@@M_pid@@,@@M_inher
    return @@M_e@@[5]
   end
  end
- local @@M_R@@={}
+ local @@M_S@@={}
+ %s={}
  local _G=@@M_fenv@@ or (@@M_GFV@@ and @@M_GFV@@()) or _ENV or _G
  local @@M_vargs@@={n=@@M_SEL@@(@@M_SH@@,...),...}
- for @@M_i@@=1,@@M_p@@.np do @@M_R@@[@@M_i@@-1]=@@M_vargs@@[@@M_i@@] end
- local @@M_top@@=@@M_p@@.ms
- local @@M_pc@@=1
+ for @@M_i@@=1,@@M_p@@.np do %s[@@M_i@@-1]=@@M_vargs@@[@@M_i@@] end
+ %s=@@M_p@@.ms
+ %s=1
  local @@M_open_uvs@@={}
  local @@M_open_list@@={}
- local function @@M_rkb@@(@@M_f@@,@@M_i@@) if @@M_f@@ then return @@M_get_k@@(@@M_i@@) else return @@M_R@@[@@M_i@@] end end
- local function @@M_rkc@@(@@M_f@@,@@M_i@@) if @@M_f@@ then return @@M_get_k@@(@@M_i@@) else return @@M_R@@[@@M_i@@] end end
+ local function @@M_rkb@@(@@M_f@@,@@M_i@@) if @@M_f@@ then return @@M_get_k@@(@@M_i@@) else return %s[@@M_i@@] end end
+ local function @@M_rkc@@(@@M_f@@,@@M_i@@) if @@M_f@@ then return @@M_get_k@@(@@M_i@@) else return %s[@@M_i@@] end end
  local function @@M_get_uv@@(@@M_u@@) if @@M_u@@.open then return @@M_u@@.stk[@@M_u@@.reg] end return @@M_u@@[1] end
  local function @@M_set_uv@@(@@M_u@@,@@M_v@@) if @@M_u@@.open then @@M_u@@.stk[@@M_u@@.reg]=@@M_v@@ else @@M_u@@[1]=@@M_v@@ end end
  local function @@M_close_uvs@@(@@M_lim@@)
@@ -577,29 +622,29 @@ local @@M_exec@@=setmetatable({},{__call=function(@@M_self@@,@@M_pid@@,@@M_inher
  end
  local function @@M_open_uv@@(@@M_r@@)
   local @@M_u@@=@@M_open_uvs@@[@@M_r@@]
-  if not @@M_u@@ then @@M_u@@={[1]=nil,open=true,stk=@@M_R@@,reg=@@M_r@@} @@M_open_uvs@@[@@M_r@@]=@@M_u@@ @@M_open_list@@[#@@M_open_list@@+1]=@@M_r@@ end
+  if not @@M_u@@ then @@M_u@@={[1]=nil,open=true,stk=%s,reg=@@M_r@@} @@M_open_uvs@@[@@M_r@@]=@@M_u@@ @@M_open_list@@[#@@M_open_list@@+1]=@@M_r@@ end
   return @@M_u@@
  end
  local @@M_RET_SENTINEL@@={}
- local @@M_a@@,@@M_b@@,@@M_c@@,@@M_bx@@,@@M_sbx@@,@@M_kb@@,@@M_kc@@,@@M_sid@@,@@M_cb@@,@@M_cc@@
 %s
- while @@M_pc@@<=@@M_ni@@ do
-  local @@M_ioff@@=@@M_ibase@@+(@@M_pc@@-1)*12
+ while %s<=@@M_ni@@ do
+  local @@M_ioff@@=@@M_ibase@@+(%s-1)*12
   local @@M_ew1@@=@@M_ru48@@(@@M_ioff@@)
   local @@M_ew2@@=@@M_ru48@@(@@M_ioff@@+6)
-  local @@M_k1@@=((@@M_ek@@%%65536)*%s+@@M_pc@@*%s+(%s+%s)*131071)%%2199023255552
-  local @@M_k2@@=((@@M_ek@@%%65536)*%s+@@M_pc@@*%s+(@@M_ew1@@%%65536)*%s+(%s+%s)*65537)%%274877906944
-  @@M_pc@@=@@M_pc@@+1
-  local @@M_w1@@=(@@M_ew1@@-@@M_k1@@)%%2199023255552
-  if @@M_w1@@<0 then @@M_w1@@=@@M_w1@@+2199023255552 end
-  local @@M_w2@@=(@@M_ew2@@-@@M_k2@@)%%274877906944
-  if @@M_w2@@<0 then @@M_w2@@=@@M_w2@@+274877906944 end
+  local @@M_KM@@={%s,%s,%s,%s}
+  local @@M_k1@@=((@@M_ek@@%%65536)*%s+%s*%s+(%s+%s)*131071)%%@@M_KM@@[1]
+  local @@M_k2@@=((@@M_ek@@%%65536)*%s+%s*%s+(@@M_ew1@@%%65536)*%s+(%s+%s)*65537)%%@@M_KM@@[2]
+  %s=%s+1
+  local @@M_w1@@=(@@M_ew1@@-@@M_k1@@)%%@@M_KM@@[1]
+  if @@M_w1@@<0 then @@M_w1@@=@@M_w1@@+@@M_KM@@[1] end
+  local @@M_w2@@=(@@M_ew2@@-@@M_k2@@)%%@@M_KM@@[2]
+  if @@M_w2@@<0 then @@M_w2@@=@@M_w2@@+@@M_KM@@[2] end
   %s
-  local @@M_bxs@@=@@M_w2@@%%1048576 @@M_w2@@=@@M_FLR@@(@@M_w2@@/1048576)
-  @@M_cb@@=@@M_w2@@%%512 @@M_w2@@=@@M_FLR@@(@@M_w2@@/512)
-  @@M_cc@@=@@M_w2@@%%512
-  @@M_bx@@=@@M_bxs@@
-  @@M_sbx@@=@@M_bxs@@-131072
+  local @@M_bxs@@=@@M_w2@@%%@@M_KM@@[3] @@M_w2@@=@@M_FLR@@(@@M_w2@@/@@M_KM@@[3])
+  %s=@@M_w2@@%%512 @@M_w2@@=@@M_FLR@@(@@M_w2@@/512)
+  %s=@@M_w2@@%%512
+  %s=@@M_bxs@@
+  %s=@@M_bxs@@-@@M_KM@@[4]
   local @@M_sp1@@=@@M_ss1@@[(@@M_op@@+%s)%%256]
   local @@M_sv@@=(@@M_ss2@@[(@@M_sp1@@*%s+%s)%%256]+%s+%s)%%256
   local @@M_h@@=((@@M_sv@@%%2)==0) and @@M_dtbl0@@[@@M_sv@@] or @@M_dtbl1@@[@@M_sv@@]
@@ -607,7 +652,7 @@ local @@M_exec@@=setmetatable({},{__call=function(@@M_self@@,@@M_pid@@,@@M_inher
    local @@M_rf@@,@@M_rv@@=@@M_h@@()
    if @@M_rf@@==@@M_RET_SENTINEL@@ then return @@M_UNP@@(@@M_rv@@,1,@@M_rv@@.n) end
   end
-  @@M_ew1@@=0 @@M_ew2@@=0 @@M_w1@@=0 @@M_w2@@=0 @@M_op@@=0 @@M_a@@=0 @@M_b@@=0 @@M_c@@=0 @@M_bx@@=0 @@M_sbx@@=0
+  @@M_ew1@@=0 @@M_ew2@@=0 @@M_w1@@=0 @@M_w2@@=0 @@M_op@@=0
  end
  @@M_close_uvs@@(0)
 end,__metatable=false})
@@ -621,9 +666,17 @@ return @@M_make_closure@@(%d,{})(...)
         pto_v, bin_v, bin_v, bin_v, bin_v, bin_v,
         str_c1_expr, str_c2_expr,
         bin_v, isb_v, vtab_v,
+        S_MAP["@@M_R@@"], S_MAP["@@M_R@@"],
+        S_MAP["@@M_top@@"], S_MAP["@@M_pc@@"],
+        S_MAP["@@M_R@@"], S_MAP["@@M_R@@"], S_MAP["@@M_R@@"],
         dispatch_table_init,
-        k1_c1, k1_c2, poison_v, adiff_v, k2_c1, k2_c2, w_mix_expr, poison_v, adiff_v,
+        S_MAP["@@M_pc@@"], S_MAP["@@M_pc@@"],
+        obf_num(2199023255552, prng), obf_num(274877906944, prng), obf_num(1048576, prng), obf_num(131072, prng),
+        k1_c1, S_MAP["@@M_pc@@"], k1_c2, poison_v, adiff_v,
+        k2_c1, S_MAP["@@M_pc@@"], k2_c2, w_mix_expr, poison_v, adiff_v,
+        S_MAP["@@M_pc@@"], S_MAP["@@M_pc@@"],
         w1_decode_code,
+        S_MAP["@@M_cb@@"], S_MAP["@@M_cc@@"], S_MAP["@@M_bx@@"], S_MAP["@@M_sbx@@"],
         spn_rk1_expr, spn_m1_expr, spn_rk2_expr, spn_rk3_expr, poison_v,
         encoded_data.root_id
     )

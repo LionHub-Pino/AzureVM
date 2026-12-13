@@ -5,7 +5,7 @@
     AST pipeline design inspired by Prometheus (by levno-710).
 ]]
 
-local VERSION = "v6.0.0"
+local VERSION = "v7.0.0"
 
 local function script_path()
     local str = debug.getinfo(1, "S").source:sub(2)
