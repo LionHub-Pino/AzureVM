@@ -45,10 +45,16 @@ function IrCff.run(module, seed, opts)
         local proto = module.protos[p_idx]
         local blocks = proto.blocks
         if #blocks >= min_stmts and rand_float() <= threshold then
-            -- Assign unique dynamic state IDs to blocks
+            -- Assign strictly unique dynamic state IDs to blocks
             local state_map = {}
+            local used = {}
             for b_i = 1, #blocks do
-                state_map[b_i] = rand_int(100, 9999) + b_i * 17
+                local sid
+                repeat
+                    sid = rand_int(100, 99999)
+                until not used[sid]
+                used[sid] = true
+                state_map[b_i] = sid
             end
             proto._cff_states = state_map
         end

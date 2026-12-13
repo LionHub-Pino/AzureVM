@@ -314,7 +314,10 @@ function Lexer.tokenize(source)
 
         while pos <= len do
             local c = sbyte(source, pos)
-            if (not is_hex) and (c == 101 or c == 69) then -- 'e' or 'E'
+            if c == 46 and sbyte(source, pos + 1) == 46 then
+                -- stop before '..' concatenation operator
+                break
+            elseif (not is_hex) and (c == 101 or c == 69) then -- 'e' or 'E'
                 pos = pos + 1
                 col = col + 1
                 local nxt = sbyte(source, pos)

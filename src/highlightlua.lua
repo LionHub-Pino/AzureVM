@@ -1,63 +1,70 @@
--- This Script is Part of the Prometheus Obfuscator by levno-710
---
 -- highlightlua.lua
 --
--- This Script provides a simple Method for Syntax Highlighting of Lua code
+-- Lightweight standalone Lua syntax highlighter (zero external Prometheus deps).
+-- Historical inspiration: Prometheus (by levno-710).
 
-local Tokenizer = require("prometheus.tokenizer");
-local colors = require("colors");
-local TokenKind = Tokenizer.TokenKind;
-local lookupify = require("prometheus.util").lookupify;
+local colors = require("colors")
 
-return function(code, luaVersion)
-    local out = "";
-    local tokenizer = Tokenizer:new({
-        LuaVersion = luaVersion,
-    });
+local keywords = {
+	["and"] = true, ["break"] = true, ["do"] = true, ["else"] = true,
+	["elseif"] = true, ["end"] = true, ["false"] = true, ["for"] = true,
+	["function"] = true, ["goto"] = true, ["if"] = true, ["in"] = true,
+	["local"] = true, ["nil"] = true, ["not"] = true, ["or"] = true,
+	["repeat"] = true, ["return"] = true, ["then"] = true, ["true"] = true,
+	["until"] = true, ["while"] = true,
+}
 
-    tokenizer:append(code);
-    local tokens = tokenizer:scanAll();
+local defaultGlobals = {
+	["string"] = true, ["table"] = true, ["math"] = true,
+	["bit32"] = true, ["bit"] = true, ["os"] = true, ["io"] = true,
+}
 
-    local nonColorSymbols = lookupify{
-        ",", ";", "(", ")", "{", "}", ".", ":", "[", "]"
-    }
-
-    local defaultGlobals = lookupify{
-        "string", "table", "bit32", "bit"
-    }
-
-    local currentPos = 1;
-    for _, token in ipairs(tokens) do
-        if token.startPos >= currentPos then
-            out = out .. string.sub(code, currentPos, token.startPos);
-        end
-        if token.kind == TokenKind.Ident then
-            if defaultGlobals[token.source] then
-                out = out .. colors(token.source, "red");
-            else
-                out = out .. token.source;
-            end
-        elseif token.kind == TokenKind.Keyword then
-            if token.source == "nil" then
-                out = out .. colors(token.source, "yellow");
-            else
-                out = out .. colors(token.source, "yellow");
-            end
-        elseif token.kind == TokenKind.Symbol then
-            if nonColorSymbols[token.source] then
-                out = out .. token.source;
-            else
-                out = out .. colors(token.source, "yellow");
-            end
-        elseif token.kind == TokenKind.String then
-            out = out .. colors(token.source, "green")
-        elseif token.kind == TokenKind.Number then
-            out = out .. colors(token.source, "red")
-        else
-            out = out .. token.source;
-        end
-
-        currentPos = token.endPos + 1;
-    end
-    return out;
+return function(code)
+	if type(code) ~= "string" then
+		return ""
+	end
+	local out = {}
+	local i, n = 1, #code
+	while i <= n do
+		local c = code:sub(i, i)
+		if c == "-" and code:sub(i, i + 1) == "--" then
+			local j = code:find("\n", i, true) or (n + 1)
+			out[#out + 1] = colors(code:sub(i, j - 1), "grey")
+			i = j
+		elseif c == '"' or c == "'" then
+			local j = i + 1
+			while j <= n do
+				local ch = code:sub(j, j)
+				if ch == "\\" then
+					j = j + 2
+				elseif ch == c then
+					j = j + 1
+					break
+				else
+					j = j + 1
+				end
+			end
+			out[#out + 1] = colors(code:sub(i, j - 1), "green")
+			i = j
+		elseif c:match("[%a_]") then
+			local j = code:match("()[%W]", i) or (n + 1)
+			local word = code:sub(i, j - 1)
+			if keywords[word] then
+				out[#out + 1] = colors(word, "yellow")
+			elseif defaultGlobals[word] then
+				out[#out + 1] = colors(word, "red")
+			else
+				out[#out + 1] = word
+			end
+			i = j
+		elseif c:match("%d") then
+			local j = code:match("()[^%w%.]", i) or (n + 1)
+			out[#out + 1] = colors(code:sub(i, j - 1), "red")
+			i = j
+		else
+			out[#out + 1] = c
+			i = i + 1
+		end
+	end
+	return table.concat(out)
 end

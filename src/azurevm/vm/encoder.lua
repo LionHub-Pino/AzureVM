@@ -14,13 +14,16 @@ local SUB_MAP = {
 local POW41 = 2199023255552 -- 2^41
 local POW38 = 274877906944  -- 2^38
 
+local CHAR_LUT = {}
+for i = 0, 255 do CHAR_LUT[i] = string.char(i) end
+
 local function write_u8(buf, v)
-    buf[#buf + 1] = string.char(v % 256)
+    buf[#buf + 1] = CHAR_LUT[v % 256]
 end
 
 local function write_u16(buf, v)
     v = math.floor(v) % 65536
-    buf[#buf + 1] = string.char(v % 256, math.floor(v / 256) % 256)
+    buf[#buf + 1] = CHAR_LUT[v % 256] .. CHAR_LUT[math.floor(v / 256) % 256]
 end
 
 local function write_u32(buf, v)
@@ -29,7 +32,7 @@ local function write_u32(buf, v)
     local b2 = math.floor(v / 256) % 256
     local b3 = math.floor(v / 65536) % 256
     local b4 = math.floor(v / 16777216) % 256
-    buf[#buf + 1] = string.char(b1, b2, b3, b4)
+    buf[#buf + 1] = CHAR_LUT[b1] .. CHAR_LUT[b2] .. CHAR_LUT[b3] .. CHAR_LUT[b4]
 end
 
 local function write_u48(buf, v)
@@ -40,7 +43,7 @@ local function write_u48(buf, v)
     local b4 = v % 256; v = math.floor(v / 256)
     local b5 = v % 256; v = math.floor(v / 256)
     local b6 = v % 256
-    buf[#buf + 1] = string.char(b1, b2, b3, b4, b5, b6)
+    buf[#buf + 1] = CHAR_LUT[b1] .. CHAR_LUT[b2] .. CHAR_LUT[b3] .. CHAR_LUT[b4] .. CHAR_LUT[b5] .. CHAR_LUT[b6]
 end
 
 local function write_f64(buf, num)
@@ -149,6 +152,13 @@ function Encoder.encode(bundle, isa, options)
     for i = 1, 85 do alpha_chars[i] = base_chars[i] end
     local a85_alpha = table.concat(alpha_chars)
 
+    -- Per-build randomized PRF multipliers (strictly exact within IEEE-754 2^53)
+    local k1_c1 = prng:range(500000, 1000000000) * 2 + 1
+    local k1_c2 = prng:range(500000, 1000000000) * 2 + 1
+    local k2_c1 = prng:range(500000, 1000000000) * 2 + 1
+    local k2_c2 = prng:range(500000, 1000000000) * 2 + 1
+    local stream_mul = prng:range(2000, 131071) * 2 + 1
+
     -- 3. Serialize prototypes into binary stream
     -- Placeholder 4 bytes for directory offset
     local buf = { "\0\0\0\0" }
@@ -201,7 +211,7 @@ function Encoder.encode(bundle, isa, options)
                 for j = 1, slen do
                     local k = (nonce + j * 37 + (j * j) * 11) % 256
                     local ob = str_val:byte(j)
-                    s_enc[j] = string.char(sbox[(ob + k) % 256])
+                    s_enc[j] = CHAR_LUT[sbox[(ob + k) % 256]]
                 end
                 pbuf[#pbuf + 1] = table.concat(s_enc)
             end
@@ -246,8 +256,8 @@ function Encoder.encode(bundle, isa, options)
             local w1 = op_id + a * 256 + b * 131072 + c * 67108864 + kb * 34359738368 + kc * 68719476736 + sub_id * 137438953472
             local w2 = bx_sbx + call_b * 1048576 + call_c * 536870912
 
-            local k1 = ((entry_key % 65536) * 1103515245 + pc * 2654435761) % POW41
-            local k2 = ((entry_key % 65536) * 1664525 + pc * 2246822519) % POW38
+            local k1 = ((entry_key % 65536) * k1_c1 + pc * k1_c2) % POW41
+            local k2 = ((entry_key % 65536) * k2_c1 + pc * k2_c2) % POW38
 
             local ew1 = (w1 + k1) % POW41
             local ew2 = (w2 + k2) % POW38
@@ -282,10 +292,10 @@ function Encoder.encode(bundle, isa, options)
     local enc_bytes = {}
     local st = stream_k0
     for i = 1, #raw_bin do
-        st = (st * 65539 + stream_k1 + i) % 4294967296
+        st = (st * stream_mul + stream_k1 + i) % 4294967296
         local ks = math.floor(st / 65536) % 256
         local b = raw_bin:byte(i)
-        enc_bytes[i] = string.char(sbox[(b + ks) % 256])
+        enc_bytes[i] = CHAR_LUT[sbox[(b + ks) % 256]]
     end
     local enc_bin = table.concat(enc_bytes)
 
@@ -303,6 +313,11 @@ function Encoder.encode(bundle, isa, options)
         inv_sbox   = inv_sbox,
         stream_k0  = stream_k0,
         stream_k1  = stream_k1,
+        stream_mul = stream_mul,
+        k1_c1      = k1_c1,
+        k1_c2      = k1_c2,
+        k2_c1      = k2_c1,
+        k2_c2      = k2_c2,
     }
 end
 

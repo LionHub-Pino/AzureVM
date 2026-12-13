@@ -1,42 +1,36 @@
--- This Script is Part of the Prometheus Obfuscator by levno-710
---
 -- presets.lua
 --
--- Predefined obfuscation presets for Prometheus + AzureVM
--- AzureVM presets. Historical Luraph-named keys are compatibility labels.
+-- Predefined obfuscation presets for AzureVM v6.0.0 (Pure-Lua Clean-Room Engine).
+-- AST pipeline design inspired by Prometheus (by levno-710).
+-- Historical Luraph-named keys are retained as compatibility labels.
+--
+-- Supported pipeline steps (see src/azurevm/pipeline.lua):
+--   - SplitStrings
+--   - NumbersToExpressions
+--   - MixedBooleanArithmetic
+--   - OpaquePredicates
+--   - DeepControlFlowFlattening (alias: ControlFlowFlattening)
+--   - AzureVM (alias: Vmify)
+--   - SafeRetryWrapper
 
 local presets = {
-	-- Minifies your code. Does not obfuscate it. No performance loss.
+	-- =====================================================================
+	-- Minify: Minimal VM wrapper with low decoy overhead.
+	-- =====================================================================
 	["Minify"] = {
 		LuaVersion = "Lua51",
 		VarNamePrefix = "",
 		NameGenerator = "MangledShuffled",
 		PrettyPrint = false,
 		Seed = 0,
-		Steps = {},
-	},
-
-	-- Weak obfuscation. Very readable, low performance loss.
-	["Weak"] = {
-		LuaVersion = "Lua51",
-		VarNamePrefix = "",
-		NameGenerator = "MangledShuffled",
-		PrettyPrint = false,
-		Seed = 0,
 		Steps = {
-			{ Name = "Vmify", Settings = {} },
-			{
-				Name = "ConstantArray",
-				Settings = {
-					Threshold = 1,
-					StringsOnly = true
-				},
-			},
-			{ Name = "WrapInFunction", Settings = {} },
+			{ Name = "AzureVM", Settings = { LuraphVersion = 14, DecoyDensity = 0.0 } },
 		},
 	},
 
-	-- Vmify-only preset for testing
+	-- =====================================================================
+	-- Vmify: Pure VM virtualization, zero IR transformation passes.
+	-- =====================================================================
 	["Vmify"] = {
 		LuaVersion = "Lua51",
 		VarNamePrefix = "",
@@ -44,11 +38,28 @@ local presets = {
 		PrettyPrint = false,
 		Seed = 0,
 		Steps = {
-			{ Name = "Vmify", Settings = {} },
+			{ Name = "Vmify", Settings = { LuraphVersion = 14, DecoyDensity = 0.5 } },
 		},
 	},
 
-	-- Medium obfuscation. Moderate obfuscation, moderate performance loss.
+	-- =====================================================================
+	-- Weak: Light IR string splitting + baseline AzureVM mode 14.
+	-- =====================================================================
+	["Weak"] = {
+		LuaVersion = "Lua51",
+		VarNamePrefix = "",
+		NameGenerator = "MangledShuffled",
+		PrettyPrint = false,
+		Seed = 0,
+		Steps = {
+			{ Name = "SplitStrings", Settings = {} },
+			{ Name = "AzureVM", Settings = { LuraphVersion = 14, DecoyDensity = 0.5 } },
+		},
+	},
+
+	-- =====================================================================
+	-- Medium: Balanced IR transforms + AzureVM mode 14.
+	-- =====================================================================
 	["Medium"] = {
 		LuaVersion = "Lua51",
 		VarNamePrefix = "",
@@ -56,24 +67,15 @@ local presets = {
 		PrettyPrint = false,
 		Seed = 0,
 		Steps = {
-			{ Name = "EncryptStrings", Settings = {} },
-			{ Name = "Vmify", Settings = {} },
-			{
-				Name = "ConstantArray",
-				Settings = {
-					Threshold = 1,
-					StringsOnly = true,
-					Shuffle = true,
-					Rotate = true,
-					LocalWrapperThreshold = 0,
-				},
-			},
-			{ Name = "NumbersToExpressions", Settings = {} },
-			{ Name = "WrapInFunction", Settings = {} },
+			{ Name = "SplitStrings", Settings = {} },
+			{ Name = "NumbersToExpressions", Settings = { NumberRepresentationMutation = true } },
+			{ Name = "AzureVM", Settings = { LuraphVersion = 14, DecoyDensity = 1.0 } },
 		},
 	},
 
-	-- Strong obfuscation, high performance loss.
+	-- =====================================================================
+	-- Strong: Full IR transforms + AzureVM mode 15 + Anti-Tamper.
+	-- =====================================================================
 	["Strong"] = {
 		LuaVersion = "Lua51",
 		VarNamePrefix = "",
@@ -81,33 +83,22 @@ local presets = {
 		PrettyPrint = false,
 		Seed = 0,
 		Steps = {
-			{ Name = "Vmify", Settings = {} },
-			{ Name = "EncryptStrings", Settings = {} },
-			{ Name = "Vmify", Settings = {} },
-			{
-				Name = "ConstantArray",
-				Settings = {
-					Threshold = 1,
-					StringsOnly = true,
-					Shuffle = true,
-					Rotate = true,
-					LocalWrapperThreshold = 0
-				},
-			},
-			{
-				Name = "NumbersToExpressions",
-				Settings = {
-					NumberRepresentationMutation = true
-				},
-			},
-			{ Name = "WrapInFunction", Settings = {} },
+			{ Name = "MixedBooleanArithmetic", Settings = { Threshold = 0.6, MaxTransforms = 24 } },
+			{ Name = "OpaquePredicates", Settings = { Threshold = 0.4, MaxPerBlock = 2 } },
+			{ Name = "SplitStrings", Settings = {} },
+			{ Name = "NumbersToExpressions", Settings = { NumberRepresentationMutation = true } },
+			{ Name = "AzureVM", Settings = {
+				LuraphVersion = 15,
+				DecoyDensity = 1.4,
+				RuntimeChecks = true,
+				KeyedSPN = true,
+				MacroFusion = true,
+			} },
 		},
 	},
 
 	-- =====================================================================
-    -- Luraph: AzureVM baseline template mode 14 (default)
-	-- Fingerprint: LPH_JIT_MAX, debug.getinfo(1)
-    -- Opcode mapping and rolling instruction encoding
+	-- Luraph: AzureVM baseline template mode 14 (default)
 	-- =====================================================================
 	["Luraph"] = {
 		LuaVersion = "Lua51",
@@ -121,9 +112,7 @@ local presets = {
 	},
 
 	-- =====================================================================
-    -- Luraph14: AzureVM template mode 14 with AST pre-transforms
-	-- AST Pre-Mutation: SplitStrings + NumbersToExpressions
-    -- Virtualization: AzureVM template mode 14
+	-- Luraph14: AzureVM template mode 14 with IR pre-transforms
 	-- =====================================================================
 	["Luraph14"] = {
 		LuaVersion = "Lua51",
@@ -139,10 +128,7 @@ local presets = {
 	},
 
 	-- =====================================================================
-    -- Luraph15: AzureVM template mode 15 with AST pre-transforms
-	-- AST Pre-Mutation: SplitStrings + NumbersToExpressions
-    -- Virtualization: AzureVM template mode 15
-	-- Fingerprint: LPH_JIT_ULTRA + pcall(debug.getinfo, 2, "f") + getupvalue checks
+	-- Luraph15: AzureVM template mode 15 with IR pre-transforms
 	-- =====================================================================
 	["Luraph15"] = {
 		LuaVersion = "Lua51",
@@ -158,7 +144,7 @@ local presets = {
 	},
 
 	-- =====================================================================
-    -- AzureGod: AST pre-transforms + 1.5x decoy density + template mode 14
+	-- AzureGod: IR pre-transforms + 1.5x decoy density + template mode 14
 	-- =====================================================================
 	["AzureGod"] = {
 		LuaVersion = "Lua51",
@@ -174,7 +160,7 @@ local presets = {
 	},
 
 	-- =====================================================================
-    -- AzureGod15: AST pre-transforms + 1.5x decoy density + template mode 15
+	-- AzureGod15: IR pre-transforms + 1.5x decoy density + template mode 15
 	-- =====================================================================
 	["AzureGod15"] = {
 		LuaVersion = "Lua51",
@@ -190,8 +176,8 @@ local presets = {
 	},
 
 	-- =====================================================================
-    -- AzureGodUltra: CFF and opaque predicates in addition to AST pre-transforms
-    -- and AzureVM template mode 15. This is not a measured security ranking.
+	-- AzureGodUltra: Deep CFF, MBA, Opaque Predicates, Keyed SPN, Macro Fusion,
+	-- Roblox Anti-Tamper with Silent Poisoning, and SafeRetryWrapper.
 	-- =====================================================================
 	["AzureGodUltra"] = {
 		LuaVersion = "LuaU",
@@ -220,9 +206,9 @@ local presets = {
 			{ Name = "SafeRetryWrapper", Settings = { RetryCount = 3 } },
 		},
 	},
+
 	-- =====================================================================
-	-- Fast: Maximum execution speed, zero AST bloat, minimal VM overhead
-	-- Ideal for performance-critical loops and latency-sensitive game logic.
+	-- Fast: Maximum execution speed, zero IR bloat, minimal VM overhead.
 	-- =====================================================================
 	["Fast"] = {
 		LuaVersion = "Lua51",
@@ -236,8 +222,7 @@ local presets = {
 	},
 
 	-- =====================================================================
-	-- Balanced: Optimal balance of protection, size, and runtime execution speed
-	-- Recommended for production scripts, general bots, and UI scripts.
+	-- Balanced: Optimal balance of protection, size, and runtime speed.
 	-- =====================================================================
 	["Balanced"] = {
 		LuaVersion = "Lua51",
@@ -253,8 +238,7 @@ local presets = {
 	},
 
 	-- =====================================================================
-	-- Hardened: Multi-layer protection (Deep-CFF + MBA + VM15 + Integrity Checks)
-	-- Built for high-threat environments and security-critical modules.
+	-- Hardened: Multi-layer protection (Deep-CFF + MBA + VM15 + Retry).
 	-- =====================================================================
 	["Hardened"] = {
 		LuaVersion = "Lua51",
@@ -268,14 +252,20 @@ local presets = {
 			{ Name = "DeepControlFlowFlattening", Settings = { Threshold = 1.0, MinStatements = 3, ShuffleStates = true, OpaqueDispatch = true, MaxStates = 128 } },
 			{ Name = "SplitStrings", Settings = {} },
 			{ Name = "NumbersToExpressions", Settings = { NumberRepresentationMutation = true } },
-			{ Name = "AzureVM", Settings = { LuraphVersion = 15, DecoyDensity = 1.5, RuntimeChecks = true, InitializationRetries = 2 } },
+			{ Name = "AzureVM", Settings = {
+				LuraphVersion = 15,
+				DecoyDensity = 1.5,
+				RuntimeChecks = true,
+				InitializationRetries = 2,
+				MacroFusion = true,
+				KeyedSPN = true,
+			} },
 			{ Name = "SafeRetryWrapper", Settings = { RetryCount = 3 } },
 		},
 	},
 
 	-- =====================================================================
-	-- Research: Specialized profile for reverse engineering analysis and metrics
-	-- Uses deterministic features, telemetry metadata, and full AST instrumentation.
+	-- Research: Deterministic seed profile for analysis and benchmarking.
 	-- =====================================================================
 	["Research"] = {
 		LuaVersion = "Lua51",
@@ -293,10 +283,7 @@ local presets = {
 	},
 
 	-- =====================================================================
-    -- Luraph15_Ultra: Pure VM Architecture (Luraph v15.2 Parity)
-    -- Zero AST pre-mutation steps (no Prometheus signatures/patterns to deobfuscate).
-    -- 100% pure virtual machine virtualization with Multi-Handler Opcode Splitting (76 handlers),
-    -- dynamic register key rolling, frame activation salting, and sealed dispatch proxy.
+	-- Luraph15_Ultra: Pure VM Architecture (zero IR pre-transform passes).
 	-- =====================================================================
 	["Luraph15_Ultra"] = {
 		LuaVersion = "LuaU",
@@ -322,7 +309,7 @@ local presets = {
 	},
 
 	-- =====================================================================
-    -- Luraph15_2: Luraph v15.2 Parity (Macro Fusion, Keyed SPN, Decoy Matrix)
+	-- Luraph15_2: Full IR passes + Macro Fusion + Keyed SPN + Anti-Tamper.
 	-- =====================================================================
 	["Luraph15_2"] = {
 		LuaVersion = "Lua51",
@@ -349,9 +336,9 @@ local presets = {
 			} },
 		},
 	},
-
 }
--- Standard and diversified aliases
+
+-- Standard and compatibility aliases
 presets["PureVM"] = presets["Luraph15_Ultra"]
 presets["pure"] = presets["Luraph15_Ultra"]
 presets["Clean"] = presets["Minify"]
@@ -359,7 +346,6 @@ presets["Lite"] = presets["Minify"]
 presets["Basic"] = presets["Weak"]
 presets["Life"] = presets["Weak"]
 presets["Standard"] = presets["Medium"]
-presets["Balanced"] = presets["Medium"]
 presets["Solid"] = presets["Strong"]
 presets["Shield"] = presets["Strong"]
 presets["Classic"] = presets["Luraph"]
@@ -374,9 +360,6 @@ presets["Immortal"] = presets["AzureGodUltra"]
 presets["HardcoreUltra"] = presets["AzureGodUltra"]
 
 -- MONO 22 Album 3 Chapters Aliases:
--- Chương I: Khởi Đầu / Khởi Điệu (Khoidieu -> AzureGod)
--- Chương II: Biến Đổi / Biến Điệu (Biendieu -> AzureGod15)
--- Chương III: Kết Thúc / Đủ Điệu (Dudieu -> AzureGodUltra)
 presets["Khoidieu"] = presets["AzureGod"]
 presets["khoidieu"] = presets["AzureGod"]
 presets["Biendieu"] = presets["AzureGod15"]

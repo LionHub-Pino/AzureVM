@@ -1,8 +1,11 @@
 #!/usr/bin/env lua
 --[[
-    AzureObf - Lua 5.1 VM-based obfuscator
-    Clean-room Pure Lua implementation without Prometheus dependency.
+    AzureVM v6.0.0 (AzureObf) - Pure-Lua Clean-Room VM Obfuscator
+    Zero Prometheus runtime dependency; zero loadstring compilation.
+    AST pipeline design inspired by Prometheus (by levno-710).
 ]]
+
+local VERSION = "v6.0.0"
 
 local function script_path()
     local str = debug.getinfo(1, "S").source:sub(2)
@@ -12,7 +15,6 @@ end
 local base_dir = script_path()
 package.path = base_dir .. "src/?.lua;" .. base_dir .. "src/?/init.lua;" .. package.path
 
-local AzureVM  = require("azurevm")
 local Pipeline = require("azurevm.pipeline")
 local Seed     = require("azurevm.frontend.seed")
 
@@ -24,8 +26,8 @@ local BANNER = [[
     / ___ | / /_/ /_/ / /  /  __/   / /_/ / /_/ / / __/    
    /_/  |_|/___/\__,_/_/   \___/    \____/_.___(_)_/       
                                                            
-   Lua 5.1 VM-based obfuscator
-   Custom opcode mapping - rolling encoding - optional AST transforms
+   AzureVM ]] .. VERSION .. [[ — Pure-Lua Clean-Room VM Obfuscator
+   Custom opcode mapping - keyed SPN dispatch - rolling instruction encoding
 ================================================================================
 ]]
 
@@ -35,37 +37,47 @@ local function print_help()
     print("")
     print("Options:")
     print("  -o, --out <file>       Output destination (default: <input>_protected.lua)")
-    print("  --preset <name>        Protection profile:")
-    print("                           Luraph     : AzureVM baseline (default; not Luraph)")
-    print("                           Luraph14   : AzureVM with string and number transforms")
-    print("                           Luraph15   : Same transforms, more decoy handlers")
-    print("                           Luraph15_2 : Luraph v15.2 parity (traceback scan, C-dump traps, canary)")
-    print("                           AzureGod   : String and number transforms, 1.5x decoys (alias: Khoidieu)")
-    print("                           AzureGod15 : Same transforms, template mode 15 (alias: Biendieu, Hardcore)")
-    print("                           AzureGodUltra : Deep CFF, MBA, guards and payload retry (alias: Dudieu, Immortal)")
-    print("                           Khoidieu      : Chương 1 MONO (AST transforms, 1.5x decoys)")
-    print("                           Biendieu      : Chương 2 MONO (Template mode 15, high hardening)")
-    print("                           Dudieu        : Chương 3 MONO (Deep CFF, MBA, Guards, Retry)")
-    print("                           Fast          : Zero bloat, minimal VM overhead (high FPS)")
-    print("                           Luraph15_Ultra: Pure VM architecture, zero AST steps, Luraph v15.2 parity")
-    print("                           Balanced      : Optimized protection and execution efficiency")
-    print("                           Hardened      : Multi-layer CFF, MBA, VM15, Integrity Guards")
-    print("                           Research      : AST metrics & deobfuscation analysis profile")
-    print("                           Hardcore      : Alias for AzureGod15")
-    print("                           Life          : Alias for Weak")
-    print("  --header <text>        Custom comment header (default: AzureVM template mode)")
-    print("  --compact             Emit a single physical line, including header")
-    print("  --retry-count <N>     Payload retries 0..100; also --retry-count=N (Ultra: 3)")
+    print("  --preset <name>        Protection profile (default: Luraph):")
+    print("                           Luraph         : Baseline AzureVM mode 14 (alias: Classic)")
+    print("                           Luraph14       : IR string/MBA transforms + mode 14 (alias: Stealth)")
+    print("                           Luraph15       : IR string/MBA transforms + mode 15 (alias: v15)")
+    print("                           Luraph15_2     : Full IR passes + Keyed SPN + Macro Fusion + Anti-Tamper")
+    print("                           Luraph15_Ultra : Pure VM mode 15 + SPN + Fusion + Retry (alias: PureVM, pure)")
+    print("                           AzureGod       : IR transforms + 1.5x decoys, mode 14 (alias: Khoidieu)")
+    print("                           AzureGod15     : IR transforms + 1.5x decoys, mode 15 (alias: Biendieu, Hardcore)")
+    print("                           AzureGodUltra  : Deep CFF + MBA + Opaque + SPN + Retry (alias: Dudieu, Immortal)")
+    print("                           Fast           : Minimal VM overhead (0.2x decoys)")
+    print("                           Balanced       : Balanced IR transforms + mode 14 (alias: Standard)")
+    print("                           Hardened       : Deep CFF + MBA + Opaque + mode 15 + Retry")
+    print("                           Research       : Deterministic seed + IR transforms + mode 15")
+    print("                           Weak           : Light IR string split + mode 14 (alias: Basic, Life)")
+    print("                           Medium         : Balanced IR transforms + mode 14")
+    print("                           Strong         : Full IR transforms + mode 15 + Anti-Tamper (alias: Solid, Shield)")
+    print("                           Vmify          : Pure VM virtualization, zero IR passes")
+    print("                           Minify         : Minimal VM wrapper (alias: Clean, Lite)")
+    print("  --header <text>        Custom comment header (default: AzureVM v6.0.0 header)")
+    print("  --compact              Emit a single physical line, including header")
+    print("  --retry-count <N>      Payload retries 0..100; also --retry-count=N (Ultra: 3)")
     print("  --seed <number>        Integer 1..2147483647 for deterministic compilation")
     print("  -v, --version          Show version info")
     print("  -h, --help             Show this help menu")
     print("")
     print("Examples:")
-    print("  lua azure_obf.lua main.lua -o main_obf.lua")
-    print("  lua azure_obf.lua script.lua --preset Luraph -o out.lua")
-    print("  lua azure_obf.lua script.lua --preset Luraph14 -o out.lua")
-    print("  lua azure_obf.lua game.lua --preset Luraph15 -o out.lua")
-    print("  lua azure_obf.lua game.lua --preset AzureGod15 --seed 99999")
+    print("  lua5.1 azure_obf.lua main.lua -o main_obf.lua")
+    print("  lua5.1 azure_obf.lua script.lua --preset Luraph -o out.lua")
+    print("  lua5.1 azure_obf.lua script.lua --preset Luraph15_Ultra --compact -o out.lua")
+    print("  lua5.1 azure_obf.lua game.lua --preset AzureGodUltra --seed 99999 -o out.lua")
+end
+
+local function clone_table(value)
+    if type(value) ~= "table" then
+        return value
+    end
+    local copy = {}
+    for k, v in pairs(value) do
+        copy[k] = clone_table(v)
+    end
+    return copy
 end
 
 local args = { ... }
@@ -77,13 +89,13 @@ end
 local input_file = nil
 local output_file = nil
 local preset = "Luraph"
-local seed = Seed.random()
+local seed = nil
 local header_text = nil
 local compact = false
 local retry_count = nil
 
 local function fail(message)
-    io.stderr:write("[-] Error: " .. message .. "\n")
+    io.stderr:write("[-] Error: " .. tostring(message) .. "\n")
     os.exit(1)
 end
 
@@ -97,10 +109,18 @@ end
 
 local function parse_retry_count(value)
     local count = tonumber(value)
-    if not count or count < 0 or count > 100 or count % 1 ~= 0 then
+    if not count or count ~= count or count < 0 or count > 100 or count % 1 ~= 0 then
         fail("Retry count must be an integer between 0 and 100")
     end
     return count
+end
+
+local function parse_seed(value)
+    local num = tonumber(value)
+    if not num or num ~= num or num < 1 or num > 2147483647 or num % 1 ~= 0 then
+        fail("Seed must be an integer between 1 and 2147483647")
+    end
+    return num
 end
 
 local i = 1
@@ -110,7 +130,7 @@ while i <= #args do
         print_help()
         os.exit(0)
     elseif arg == "-v" or arg == "--version" then
-        print("AzureVM v4.0.0 (Apex Pinnacle Edition)")
+        print("AzureVM " .. VERSION .. " (Pure-Lua Clean-Room Edition)")
         os.exit(0)
     elseif arg == "-o" or arg == "--out" then
         output_file = option_value(i, arg)
@@ -129,11 +149,7 @@ while i <= #args do
         header_text = option_value(i, arg)
         i = i + 1
     elseif arg == "--seed" then
-        local value = option_value(i, arg)
-        seed = tonumber(value)
-        if not seed or seed < 1 or seed > 2147483647 or seed % 1 ~= 0 then
-            fail("Seed must be an integer between 1 and 2147483647")
-        end
+        seed = parse_seed(option_value(i, arg))
         i = i + 1
     elseif not input_file and not arg:match("^%-") then
         input_file = arg
@@ -144,14 +160,26 @@ while i <= #args do
 end
 
 local presets = require("presets")
-local pipeline_config = presets[preset]
-if not pipeline_config then
+local base_config = presets[preset]
+if not base_config then
     fail("Unknown preset: " .. preset)
+end
+
+-- Clone preset config so repeated in-process runs never mutate shared presets
+local pipeline_config = clone_table(base_config)
+pipeline_config.Steps = pipeline_config.Steps or {}
+
+if seed == nil then
+    if pipeline_config.Seed and pipeline_config.Seed > 0 then
+        seed = pipeline_config.Seed
+    else
+        seed = Seed.random()
+    end
 end
 
 if retry_count ~= nil then
     local found = false
-    for _, step in ipairs(pipeline_config.Steps or {}) do
+    for _, step in ipairs(pipeline_config.Steps) do
         if step.Name == "SafeRetryWrapper" then
             step.Settings = step.Settings or {}
             step.Settings.RetryCount = retry_count
@@ -160,19 +188,23 @@ if retry_count ~= nil then
     end
     if not found and retry_count > 0 then
         local vm_index
-        for index, step in ipairs(pipeline_config.Steps or {}) do
-            if step.Name == "AzureVM" then vm_index = index end
+        for index, step in ipairs(pipeline_config.Steps) do
+            if step.Name == "AzureVM" or step.Name == "Vmify" then
+                vm_index = index
+            end
         end
-        if not vm_index then fail("--retry-count requires an AzureVM preset") end
+        if not vm_index then
+            fail("--retry-count requires an AzureVM preset")
+        end
         table.insert(pipeline_config.Steps, vm_index + 1, {
-            Name = "SafeRetryWrapper", Settings = { RetryCount = retry_count }
+            Name = "SafeRetryWrapper",
+            Settings = { RetryCount = retry_count },
         })
     end
 end
 
 if not input_file then
-    io.stderr:write("[-] Error: No input file specified.\n")
-    os.exit(1)
+    fail("No input file specified.")
 end
 
 if not output_file then
@@ -183,10 +215,9 @@ if not output_file then
 end
 
 -- Read source file
-local f_in = io.open(input_file, "r")
+local f_in = io.open(input_file, "rb")
 if not f_in then
-    io.stderr:write("[-] Error: Cannot open input file: " .. input_file .. "\n")
-    os.exit(1)
+    fail("Cannot open input file: " .. input_file)
 end
 local source_code = f_in:read("*a")
 f_in:close()
@@ -194,30 +225,42 @@ if not source_code or #source_code == 0 then
     fail("Input file is empty (0 bytes): " .. input_file)
 end
 
-print(BANNER)
-print(string.format("[*] Target Script : %s (%d bytes)", input_file, #source_code))
-print(string.format("[*] Preset        : %s", preset))
 local lph_ver = 14
-for _, step in ipairs(pipeline_config.Steps or {}) do
-    if step.Name == "AzureVM" and step.Settings and step.Settings.LuraphVersion then
+for _, step in ipairs(pipeline_config.Steps) do
+    if (step.Name == "AzureVM" or step.Name == "Vmify") and step.Settings and step.Settings.LuraphVersion then
         lph_ver = step.Settings.LuraphVersion
     end
 end
-print(string.format("[*] Template Mode : AzureVM %d", lph_ver))
+
+print(BANNER)
+print(string.format("[*] Target Script : %s (%d bytes)", input_file, #source_code))
+print(string.format("[*] Preset        : %s", preset))
+print(string.format("[*] Engine Mode   : AzureVM %s (template mode %d)", VERSION, lph_ver))
 print(string.format("[*] PRNG Seed     : %d", seed))
+if compact then
+    print("[*] Output Format : Single-line compact")
+end
 print("")
 
 local clock_start = os.clock()
 
 print("[1/2] Loading preset configuration...")
-if header_text or compact then
-    pipeline_config.Header = header_text
-    pipeline_config.Compact = compact
-    for _, step in ipairs(pipeline_config.Steps or {}) do
-        if step.Name == "AzureVM" then
+if header_text ~= nil or compact then
+    if header_text ~= nil then
+        pipeline_config.Header = header_text
+    end
+    if compact then
+        pipeline_config.Compact = true
+    end
+    for _, step in ipairs(pipeline_config.Steps) do
+        if step.Name == "AzureVM" or step.Name == "Vmify" then
             step.Settings = step.Settings or {}
-            if header_text then step.Settings.Header = header_text end
-            if compact then step.Settings.Compact = true end
+            if header_text ~= nil then
+                step.Settings.Header = header_text
+            end
+            if compact then
+                step.Settings.Compact = true
+            end
         end
     end
 end
@@ -238,10 +281,9 @@ end
 local elapsed = os.clock() - clock_start
 
 -- Write output
-local f_out = io.open(output_file, "w")
+local f_out = io.open(output_file, "wb")
 if not f_out then
-    io.stderr:write("[-] Error: Cannot write to output file: " .. output_file .. "\n")
-    os.exit(1)
+    fail("Cannot write to output file: " .. output_file)
 end
 f_out:write(final_code_or_err)
 f_out:close()
@@ -249,4 +291,4 @@ f_out:close()
 print("")
 print(string.format("[+] Obfuscation successfully completed in %.2f seconds!", elapsed))
 print(string.format("[+] Output File: %s (%d bytes)", output_file, #final_code_or_err))
-print("[+] AzureVM output generated. Run tests before deploying to your target runtime.")
+print("[+] AzureVM " .. VERSION .. " output generated. Run tests before deploying to your target runtime.")

@@ -23,7 +23,7 @@ function VM.compileBundle(bundle, opts)
     local output = Generator.emit(encoded, opts)
 
     if opts.RetryCount and opts.RetryCount > 0 then
-        output = RetryWrapper.wrap(output, opts.RetryCount, opts.Compact)
+        output = RetryWrapper.wrap(output, opts.RetryCount, opts.Compact, bundle.seed)
     end
 
     return output

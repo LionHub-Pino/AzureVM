@@ -579,8 +579,15 @@ local function scanLuauTokens(source)
             local is_bin = (b == 48) and (b2 == 98 or b2 == 66)
             if is_hex or is_bin then
                 pos = pos + 2
-                while pos <= len and (IS_ALNUM[sbyte(source, pos)] or sbyte(source, pos) == 46) do
-                    pos = pos + 1
+                while pos <= len do
+                    local c = sbyte(source, pos)
+                    if c == 46 and sbyte(source, pos + 1) == 46 then
+                        break
+                    elseif IS_ALNUM[c] or c == 46 then
+                        pos = pos + 1
+                    else
+                        break
+                    end
                 end
             else
                 while pos <= len do

@@ -6,7 +6,6 @@ local Frontend     = require("azurevm.frontend")
 local Compiler     = require("azurevm.compiler")
 local VM           = require("azurevm.vm")
 local Seed         = require("azurevm.frontend.seed")
-local RetryWrapper = require("azurevm.vm.retry_wrapper")
 
 local Pipeline = {}
 Pipeline.__index = Pipeline
@@ -14,7 +13,7 @@ Pipeline.__index = Pipeline
 function Pipeline:fromConfig(config)
     local self = setmetatable({}, Pipeline)
     self.config = config or {}
-    self.Seed = config.Seed or 0
+    self.Seed = self.config.Seed or 0
     self.seed = self.Seed
     return self
 end
@@ -48,7 +47,11 @@ function Pipeline:apply(source)
         elseif name == "SplitStrings" then
             opts.SplitStrings = true
             opts.SplitStrings_opts = settings
-        elseif name == "NumbersToExpressions" or name == "MixedBooleanArithmetic" then
+        elseif name == "NumbersToExpressions" then
+            opts.NumbersToExpressions = true
+            opts.MixedBooleanArithmetic = true
+            opts.Mba_opts = settings
+        elseif name == "MixedBooleanArithmetic" then
             opts.MixedBooleanArithmetic = true
             opts.Mba_opts = settings
         elseif name == "OpaquePredicates" then

@@ -1,5 +1,29 @@
 # Changelog
 
+## [6.0.0] - 2026-12-13
+
+### Changed
+- **Pure-Lua Clean-Room Engine Architecture (`src/azurevm/`):**
+  - Migrated runtime pipeline completely away from legacy Prometheus modules to the standalone clean-room `src/azurevm/` engine (`frontend/`, `compiler/`, `passes/`, `vm/`, `pipeline.lua`).
+  - Zero runtime Prometheus dependency and zero `loadstring` compilation required.
+  - Explicit attribution retained for **Prometheus** (by levno-710) as the historical AST pipeline foundation and inspiration.
+- **CLI Modernization (`azure_obf.lua`):**
+  - Bumped version to `v6.0.0 (Pure-Lua Clean-Room Edition)`.
+  - Clones preset tables prior to applying `--header`, `--compact`, and `--retry-count` overrides so shared presets remain immutable across repeated in-process calls.
+  - Hardened `--seed` and `--retry-count` parsing (explicitly rejects `NaN`, `Inf`, negative, and non-integer inputs) and binary-safe file I/O (`"rb"` / `"wb"`).
+  - Updated help output to accurately reflect all 17 active presets and aliases.
+- **Preset Audit & Cleanup (`src/presets.lua`):**
+  - Removed stale Prometheus-only step names (`ConstantArray`, `EncryptStrings`, `WrapInFunction`) that `src/azurevm/pipeline.lua` ignored.
+  - Removed duplicate `Vmify` step in `Strong`.
+  - Fixed the `Balanced` preset overwrite bug (`presets["Balanced"] = presets["Medium"]`).
+  - Wired all core presets (`Minify`, `Vmify`, `Weak`, `Medium`, `Strong`, `Luraph`, `Luraph14`, `Luraph15`, `Luraph15_2`, `Luraph15_Ultra`, `AzureGod`, `AzureGod15`, `AzureGodUltra`, `Fast`, `Balanced`, `Hardened`, `Research`) and aliases solely to supported `src/azurevm/pipeline.lua` steps.
+- **Backward-Compatible Shims (`src/config.lua`, `src/prometheus.lua`, `src/highlightlua.lua`, `src/cli.lua`, `cli.lua`):**
+  - Replaced broken `prometheus.*` requires with clean standalone AzureVM v6.0.0 shims.
+  - Removed the obsolete upstream `prometheus-lua` installer URL from `src/cli.lua`.
+  - Replaced `src/highlightlua.lua`'s broken tokenizer dependency with a lightweight standalone Lua highlighter.
+- **Documentation Refresh (`README.md`, `PROJECT.md`, `MEMORY.md`, `TASKS.md`, `CHANGELOG.md`):**
+  - Updated repository layout, presets table, CLI examples, and architecture notes to accurately describe AzureVM v6.0.0.
+
 ## [3.1.0] - 2026-11-17
 
 ### Added

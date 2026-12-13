@@ -10,7 +10,9 @@ function RetryWrapper.validate(count)
     end
 end
 
-function RetryWrapper.wrap(source, count, is_compact)
+local Seed = require("azurevm.frontend.seed")
+
+function RetryWrapper.wrap(source, count, is_compact, seed_val)
     if type(source) ~= "string" then
         error("Source must be a string", 2)
     end
@@ -23,41 +25,75 @@ function RetryWrapper.wrap(source, count, is_compact)
     local attempts = count + 1
     local compact = (is_compact == true) or (not source:find("[\r\n]"))
 
-    local err_msg = "\\083\\097\\102\\101\\082\\101\\116\\114\\121\\087\\114\\097\\112\\112\\101\\114\\032\\114\\101\\113\\117\\105\\114\\101\\115\\032\\112\\099\\097\\108\\108\\032\\111\\114\\032\\120\\112\\099\\097\\108\\108"
-    local tmpl
-    if compact then
-        tmpl = "return(function(...)local _tp,_err,_sel=type,error,select local _unp=unpack or(table and table.unpack)local _xc,_pc=xpcall,pcall if _tp(_unp)~='function'then _err('unpack required',0)end if _tp(_xc)~='function' and _tp(_pc)~='function'then _err('" .. err_msg .. "',0)end local function _pck(...)return{n=_sel('#',...),...}end local _a=_pck(...)local function _b(...) " .. source .. " end local _last for _try=1," .. attempts .. " do local function _call()return _b(_unp(_a,1,_a.n))end local _res if _tp(_xc)=='function'then _res=_pck(_xc(_call,function(p)return p end))else _res=_pck(_pc(_call))end if _res[1]then return _unp(_res,2,_res.n)end _last=_res[2] end _err(_last,0)end)(...);"
+    local header, body = nil, source
+    local l_hdr, _, l_rest = source:match("^(%-%-%[(=*)%[.-%]%2%])%s*(.*)$")
+    if l_hdr then
+        header = l_hdr
+        body = l_rest
     else
-        tmpl = "return(function(...)\n" ..
-            "local _tp,_err,_sel=type,error,select\n" ..
-            "local _unp=unpack or(table and table.unpack)\n" ..
-            "local _xc,_pc=xpcall,pcall\n" ..
-            "if _tp(_unp)~='function'then _err('unpack required',0)end\n" ..
-            "if _tp(_xc)~='function' and _tp(_pc)~='function'then\n" ..
-            "    _err('" .. err_msg .. "',0)\n" ..
-            "end\n" ..
-            "local function _pck(...)return{n=_sel('#',...),...}end\n" ..
-            "local _a=_pck(...)\n" ..
-            "local function _b(...)\n" ..
-            source .. "\n" ..
-            "end\n" ..
-            "local _last\n" ..
-            "for _try=1," .. attempts .. " do\n" ..
-            "    local function _call()return _b(_unp(_a,1,_a.n))end\n" ..
-            "    local _res\n" ..
-            "    if _tp(_xc)=='function'then\n" ..
-            "        _res=_pck(_xc(_call,function(p)return p end))\n" ..
-            "    else\n" ..
-            "        _res=_pck(_pc(_call))\n" ..
-            "    end\n" ..
-            "    if _res[1]then return _unp(_res,2,_res.n)end\n" ..
-            "    _last=_res[2]\n" ..
-            "end\n" ..
-            "_err(_last,0)\n" ..
-            "end)(...);\n"
+        local s_hdr, s_rest = source:match("^(%-%-[^\r\n]*)[\r\n]+(.*)$")
+        if s_hdr then
+            header = s_hdr
+            body = s_rest
+        end
     end
 
-    return tmpl
+    local body_flat = body:gsub("[\r\n]+", " ")
+    local prng = Seed.new(type(seed_val) == "number" and seed_val or 918273)
+    local alpha_f = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ_"
+    local alpha_r = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_"
+    local used = {}
+    local function rvar()
+        while true do
+            local len = prng:range(5, 8)
+            local p = {}
+            local c1 = prng:range(1, #alpha_f)
+            p[1] = alpha_f:sub(c1, c1)
+            for j = 2, len do
+                local cj = prng:range(1, #alpha_r)
+                p[j] = alpha_r:sub(cj, cj)
+            end
+            local id = table.concat(p)
+            if not used[id] and id ~= "and" and id ~= "end" and id ~= "for" and id ~= "not" and id ~= "nil" and id ~= "local" and id ~= "while" and id ~= "until" and id ~= "break" and id ~= "false" and id ~= "then" and id ~= "else" and id ~= "elseif" and id ~= "return" and id ~= "function" and id ~= "repeat" then
+                used[id] = true
+                return id
+            end
+        end
+    end
+    local _tp, _err, _sel, _sh, _unp, _xc, _pc, _pck, _a, _b, _last, _try, _call, _res, _fn_p =
+        rvar(), rvar(), rvar(), rvar(), rvar(), rvar(), rvar(), rvar(), rvar(), rvar(), rvar(), rvar(), rvar(), rvar(), rvar()
+
+    local err_msg = "string.char(83,97,102,101,82,101,116,114,121,87,114,97,112,112,101,114,32,114,101,113,117,105,114,101,115,32,112,99,97,108,108,32,111,114,32,120,112,99,97,108,108)"
+    local wrapped = string.format(
+        'return(function(...)local %s,%s,%s=type,error,select local %s=string.char(35)local %s=unpack or(table and table.unpack)local %s,%s=xpcall,pcall local _s_fn,_s_uq="function","unpack required" if %s(%s)~=_s_fn then %s(_s_uq,0)end if %s(%s)~=_s_fn and %s(%s)~=_s_fn then %s(%s,0)end local function %s(...)return{n=%s(%s,...),...}end local %s=%s(...)local function %s(...) %s end local %s for %s=1,%d do local function %s()return %s(%s(%s,1,%s.n))end local %s if %s(%s)==_s_fn then %s=%s(%s(%s,function(%s)return %s end))else %s=%s(%s(%s))end if %s[1]then return %s(%s,2,%s.n)end %s=%s[2] end %s(%s,0)end)(...);',
+        _tp, _err, _sel, _sh, _unp, _xc, _pc,
+        _tp, _unp, _err,
+        _tp, _xc, _tp, _pc, _err, err_msg,
+        _pck, _sel, _sh,
+        _a, _pck,
+        _b, body_flat,
+        _last, _try, attempts,
+        _call, _b, _unp, _a, _a,
+        _res, _tp, _xc,
+        _res, _pck, _xc, _call, _fn_p, _fn_p,
+        _res, _pck, _pc, _call,
+        _res, _unp, _res, _res,
+        _last, _res,
+        _err, _last
+    )
+    local sf_v, su_v = rvar(), rvar()
+    wrapped = wrapped:gsub("_s_fn", sf_v):gsub("_s_uq", su_v)
+
+    if compact then
+        local out = header and (header .. " " .. wrapped) or wrapped
+        return out:gsub("[\r\n]+", "")
+    else
+        if header then
+            return header .. "\n\n" .. wrapped
+        else
+            return wrapped
+        end
+    end
 end
 
 return RetryWrapper

@@ -1,26 +1,24 @@
 # Memory: AzureVM Architecture & Decisions
 
 ## Key Architectural Decisions (ADR)
-1. **Multi-Handler Opcode Splitting (v3.0.0)**:
-   - Problem: Standard VMs provide a 1-to-1 mapping between Lua opcodes and handlers, making static opcode reconstruction trivial for deobfuscators.
-   - Solution: Every opcode $0 \dots 37$ is assigned two distinct global opcodes in range $1 \dots 250$ (`opcode_map` and `opcode_map2`), generating 76 polymorphic handlers. Instructions alternate between variants using dynamic running ciphertext feedback: `variant = ((i + prev_enc) % 2 == 0) and 1 or 2`.
-   - Handler 36 (`OP_CLOSURE`) recognizes both variant 1 (`O[0]`) and variant 2 (`O2[0]`) for child prototype upvalue pseudo-instructions.
+1. **Clean-Room Pure-Lua v6.0.0 Engine (zero Prometheus runtime dependency)**:
+   - Problem: Legacy releases depended on `src/prometheus/` runtime modules, Prometheus-only AST passes (`ConstantArray`, `EncryptStrings`, `WrapInFunction`), and `loadstring` bytecode compilation.
+   - Solution: All parsing, IR lowering, hardening passes, encoding, and VM emission now live under `src/azurevm/`. Legacy `src/prometheus.lua`, `src/cli.lua`, `cli.lua`, and `src/highlightlua.lua` are lightweight standalone compatibility shims with zero broken `prometheus.*` requires.
 
-2. **Per-Activation Frame Salting & Sealed Register Bank (v3.0.0)**:
-   - Problem: Cross-frame register dumps or metatable inspection of `REG` could leak internal state.
-   - Solution: Virtual register bank `REG` is protected with `__metatable = false`. Virtual storage offsets are dynamically salted with `SHIFT = (SHIFT_SALT + PR[P_OA] * SHIFT_MUL + CALL_CNT * 79) % 4294967296`, isolating activation frames.
+2. **Preset Hygiene & Zero Dead Steps (`src/presets.lua`)**:
+   - Problem: `Weak`, `Medium`, and `Strong` still listed Prometheus-only step names silently ignored by `src/azurevm/pipeline.lua`. Additionally, `presets["Balanced"]` was defined and then overwritten by `presets["Balanced"] = presets["Medium"]`.
+   - Solution: Removed all stale Prometheus step names and duplicate `Vmify` entries; fixed the `Balanced` overwrite; wired every preset solely to supported pipeline steps (`SplitStrings`, `NumbersToExpressions`, `MixedBooleanArithmetic`, `OpaquePredicates`, `DeepControlFlowFlattening`, `AzureVM`/`Vmify`, `SafeRetryWrapper`).
 
-3. **Elimination of Prometheus AST Transformations in Core Presets**:
-   - Problem: AST transformations like `EncryptStrings` create signature functions (e.g. `main_1`) and predictable AST patterns easily intercepted by AST pattern deobfuscators.
-   - Solution: Core profiles (`Luraph`, `PureVM`, `Luraph15_Ultra`) rely exclusively on pure VM virtualization and native S-box ARX decryption.
+3. **Immutable Config Cloning in CLI (`azure_obf.lua` & `src/cli.lua`)**:
+   - Problem: CLI mutated shared preset tables directly when setting `--header`, `--compact`, or `--retry-count`.
+   - Solution: Deep-clone preset tables before applying CLI overrides, and explicitly reject `NaN`/`Inf`/non-integer values in `--seed` and `--retry-count`.
 
-4. **Indistinguishable Decoys & Zero Modulo Signatures (v3.1.0)**:
-   - Problem: Decoy handlers using `% 8` register masks were trivially filtered out by deobfuscators with `not body:find("%8")`.
-   - Solution: Completely eliminated `% 8` across all decoy templates. Expanded to 32 realistic opcode-style handlers accessing `R[A]`, `R[B]`, `R[C]` directly. Initialized scratch bank `DEC_REG` with 256 safe slots and `__index = function() return 0 end` fallback to prevent runtime out-of-bound errors.
+4. **Multi-Handler Opcode Splitting & Keyed SPN Dispatch**:
+   - Opcodes are mapped across multiple handler variants (`NumVariants`) and dispatched through non-linear keyed S-Box tables packed as byte strings (`v[c]` lookup), avoiding affine `(op * mul + add) % 256` formulas and `%8` decoy tells.
 
-5. **Keyed Dynamic S-Box & Cryptographic Masking (v3.1.0)**:
-   - Problem: Affine dispatch formula `(op * mul + add) % 256` was easily inverted with modular arithmetic, and sensitive instruction keys (`1537050429`, `112605`, `17179869184`) were exposed as plaintext literals.
-   - Solution: Replaced affine bijections with non-linear PRNG-derived S-Box permutations (`dsp_sbox`) packed as escaped byte string literals `\ddd`, retrieved in $O(1)$ time via `string.byte(sbox, op + 1)`. Decomposed all sensitive integer constants into runtime arithmetic expressions `(q * k + r)`.
+5. **Single-Line Output Invariant & Compact Mode**:
+   - Default output emits line 1 header comment (`-- ...`), line 2 blank, line 3 single physical line `return(function(...) ... end)(...);`.
+   - `--compact` emits a single physical line including the header comment with zero newlines.
 
 6. **Attribution Invariant**:
-   - All documentation and commits must credit **Prometheus** (by levno-710) as the AST pipeline foundation.
+   - All documentation and core entrypoints publicly credit **Prometheus** (by levno-710) as the historical AST pipeline foundation / inspiration.
