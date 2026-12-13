@@ -33,7 +33,7 @@ end
 
 local function build_safe_header(header_text, compact)
     if not header_text or header_text == "" then
-        header_text = "This file was protected using Azure VM v6.0.0 [Protected]"
+        header_text = "This file was protected using Azure VM v6.1.0 [Protected]"
     end
     local safe_hdr = header_text:gsub("[\r\n]+", " ")
     if compact then
@@ -98,6 +98,48 @@ local function make_op_handlers()
     }
 end
 
+local function make_op_variants()
+    return {
+        MOVE = {
+            [==[ @@M_R@@[@@M_a@@]=@@M_R@@[@@M_b@@] ]==],
+            [==[ local @@M_v1@@=@@M_R@@[@@M_b@@] @@M_R@@[@@M_a@@]=@@M_v1@@ ]==],
+            [==[ local @@M_i@@=@@M_a@@ @@M_R@@[@@M_i@@]=@@M_R@@[@@M_b@@] ]==],
+        },
+        LOADK = {
+            [==[ @@M_R@@[@@M_a@@]=@@M_get_k@@(@@M_bx@@) ]==],
+            [==[ local @@M_v1@@=@@M_get_k@@(@@M_bx@@) @@M_R@@[@@M_a@@]=@@M_v1@@ ]==],
+        },
+        ADD = {
+            [==[ @@M_R@@[@@M_a@@]=@@M_rkb@@(@@M_kb@@,@@M_b@@)+@@M_rkc@@(@@M_kc@@,@@M_c@@) ]==],
+            [==[ local @@M_v1@@=@@M_rkb@@(@@M_kb@@,@@M_b@@) local @@M_v2@@=@@M_rkc@@(@@M_kc@@,@@M_c@@) @@M_R@@[@@M_a@@]=@@M_v1@@+@@M_v2@@ ]==],
+        },
+        SUB = {
+            [==[ @@M_R@@[@@M_a@@]=@@M_rkb@@(@@M_kb@@,@@M_b@@)-@@M_rkc@@(@@M_kc@@,@@M_c@@) ]==],
+            [==[ local @@M_v1@@=@@M_rkb@@(@@M_kb@@,@@M_b@@) local @@M_v2@@=@@M_rkc@@(@@M_kc@@,@@M_c@@) @@M_R@@[@@M_a@@]=@@M_v1@@-@@M_v2@@ ]==],
+        },
+        MUL = {
+            [==[ @@M_R@@[@@M_a@@]=@@M_rkb@@(@@M_kb@@,@@M_b@@)*@@M_rkc@@(@@M_kc@@,@@M_c@@) ]==],
+            [==[ local @@M_v1@@=@@M_rkc@@(@@M_kc@@,@@M_c@@) local @@M_v2@@=@@M_rkb@@(@@M_kb@@,@@M_b@@) @@M_R@@[@@M_a@@]=@@M_v2@@*@@M_v1@@ ]==],
+        },
+        JMP = {
+            [==[ @@M_pc@@=@@M_pc@@+@@M_sbx@@ ]==],
+            [==[ local @@M_v1@@=@@M_sbx@@ @@M_pc@@=@@M_pc@@+@@M_v1@@ ]==],
+        },
+        GETGLOBAL = {
+            [==[ @@M_R@@[@@M_a@@]=_G[@@M_get_k@@(@@M_bx@@)] ]==],
+            [==[ local @@M_k@@=@@M_get_k@@(@@M_bx@@) @@M_R@@[@@M_a@@]=_G[@@M_k@@] ]==],
+        },
+        GETTABLE = {
+            [==[ local @@M_k@@=@@M_rkc@@(@@M_kc@@,@@M_c@@) @@M_R@@[@@M_a@@]=@@M_R@@[@@M_b@@][@@M_k@@] ]==],
+            [==[ local @@M_o@@=@@M_R@@[@@M_b@@] local @@M_k@@=@@M_rkc@@(@@M_kc@@,@@M_c@@) @@M_R@@[@@M_a@@]=@@M_o@@[@@M_k@@] ]==],
+        },
+        SETTABLE = {
+            [==[ local @@M_k@@=@@M_rkb@@(@@M_kb@@,@@M_b@@) local @@M_v@@=@@M_rkc@@(@@M_kc@@,@@M_c@@) @@M_R@@[@@M_a@@][@@M_k@@]=@@M_v@@ ]==],
+            [==[ local @@M_t@@=@@M_R@@[@@M_a@@] local @@M_k@@=@@M_rkb@@(@@M_kb@@,@@M_b@@) @@M_t@@[@@M_k@@]=@@M_rkc@@(@@M_kc@@,@@M_c@@) ]==],
+        },
+    }
+end
+
 local DECOY_TEMPLATES = {
     [==[ local @@M_v1@@=@@M_rkb@@(@@M_kb@@,@@M_b@@) local @@M_v2@@=@@M_rkc@@(@@M_kc@@,@@M_c@@) @@M_R@@[@@M_a@@]=@@M_v1@@ ]==],
     [==[ local @@M_k@@=@@M_rkc@@(@@M_kc@@,@@M_c@@) local @@M_o@@=@@M_R@@[@@M_b@@] if @@M_o@@ then @@M_R@@[@@M_a@@]=@@M_o@@[@@M_k@@] end ]==],
@@ -107,6 +149,12 @@ local DECOY_TEMPLATES = {
     [==[ @@M_R@@[@@M_a@@]=@@M_get_k@@(@@M_bx@@) if @@M_c@@~=0 then @@M_pc@@=@@M_pc@@+1 end ]==],
     [==[ local @@M_u@@=@@M_inherited_uvs@@[@@M_b@@+1] if @@M_u@@ then @@M_R@@[@@M_a@@]=@@M_get_uv@@(@@M_u@@) end ]==],
     [==[ local @@M_v1@@=@@M_R@@[@@M_b@@] if @@M_v1@@~=nil then @@M_R@@[@@M_a@@]=not @@M_v1@@ end ]==],
+    [==[ local @@M_v1@@=@@M_rkb@@(@@M_kb@@,@@M_b@@) local @@M_v2@@=@@M_rkc@@(@@M_kc@@,@@M_c@@) if @@M_v1@@ and @@M_v2@@ then @@M_R@@[@@M_a@@]=@@M_v1@@+@@M_v2@@ end ]==],
+    [==[ local @@M_v1@@=@@M_rkb@@(@@M_kb@@,@@M_b@@) local @@M_v2@@=@@M_rkc@@(@@M_kc@@,@@M_c@@) if (@@M_v1@@<@@M_v2@@)~=(@@M_a@@~=0) then @@M_pc@@=@@M_pc@@+1 end ]==],
+    [==[ local @@M_t@@={} @@M_t@@[1]=@@M_R@@[@@M_b@@] @@M_R@@[@@M_a@@]=@@M_t@@ ]==],
+    [==[ local @@M_k@@=@@M_get_k@@(@@M_bx@@) if @@M_k@@~=nil then @@M_R@@[@@M_a@@]=_G[@@M_k@@] end ]==],
+    [==[ if @@M_R@@[@@M_a@@]==nil then @@M_pc@@=@@M_pc@@+@@M_sbx@@ end ]==],
+    [==[ local @@M_s@@=@@M_R@@[@@M_c@@] if @@M_s@@ then @@M_R@@[@@M_a@@]=@@M_s@@ end ]==],
 }
 
 function Generator.emit(encoded_data, options)
@@ -243,24 +291,33 @@ end
     local wrapped_boot = Runtime.wrap(decoder_code, { bin_v, pto_v, vtab_v, isb_v }, options, ng, nil, poison_v)
 
     local handlers = make_op_handlers()
+    local variants = make_op_variants()
     local dispatch_list = {}
     for op_name, code in pairs(handlers) do
         local ids = encoded_data.isa.op_map[op_name]
         if ids then
-            dispatch_list[#dispatch_list + 1] = {
-                id1 = ids[1],
-                id2 = ids[2],
-                code = code,
-            }
+            local vlist = variants[op_name]
+            if vlist and #ids >= 2 then
+                for vi = 1, #ids do
+                    dispatch_list[#dispatch_list + 1] = {
+                        ids = { ids[vi] },
+                        code = vlist[((vi - 1) % #vlist) + 1],
+                    }
+                end
+            else
+                dispatch_list[#dispatch_list + 1] = {
+                    ids = ids,
+                    code = code,
+                }
+            end
         end
     end
-    local target_decoys = math.max(6, math.min(18, math.floor((options.DecoyDensity or 1.0) * 8)))
+    local target_decoys = math.max(10, math.min(40, math.floor((options.DecoyDensity or 1.0) * 16)))
     local decoy_count = math.min(target_decoys, #encoded_data.isa.decoy_ids)
     for d_i = 1, decoy_count do
         local did = encoded_data.isa.decoy_ids[d_i]
         dispatch_list[#dispatch_list + 1] = {
-            id1 = did,
-            id2 = did,
+            ids = { did },
             code = DECOY_TEMPLATES[prng:range(1, #DECOY_TEMPLATES)],
         }
     end
@@ -293,19 +350,20 @@ end
     local function spn_eval(op)
         local r1 = spn_s1[(op + spn_rk1) % 256]
         local r2 = spn_s2[(r1 * spn_m1 + spn_rk2) % 256]
-        return (r2 + spn_rk3) % 256
+        local sv = (r2 + spn_rk3) % 256
+        local bk = sv % 2
+        return sv, bk
     end
 
-    local disp_parts = { "local @@M_dtbl@@={}" }
+    -- Zero-local-slot handler registration across 2 split dispatch banks
+    local disp_parts = { "local @@M_dtbl0@@,@@M_dtbl1@@={},{} local @@M_hf@@" }
     for i = 1, #dispatch_list do
         local item = dispatch_list[i]
-        local fn_var = "@@M_h" .. i .. "@@"
-        disp_parts[#disp_parts + 1] = string.format("local function %s() %s end", fn_var, item.code)
-        local s1 = spn_eval(item.id1)
-        disp_parts[#disp_parts + 1] = string.format("@@M_dtbl@@[%s]=%s", obf_num(s1, prng), fn_var)
-        if item.id2 ~= item.id1 then
-            local s2 = spn_eval(item.id2)
-            disp_parts[#disp_parts + 1] = string.format("@@M_dtbl@@[%s]=%s", obf_num(s2, prng), fn_var)
+        disp_parts[#disp_parts + 1] = string.format("@@M_hf@@=function() %s end", item.code)
+        for _, oid in ipairs(item.ids) do
+            local sv, bk = spn_eval(oid)
+            local tbl_name = (bk == 0) and "@@M_dtbl0@@" or "@@M_dtbl1@@"
+            disp_parts[#disp_parts + 1] = string.format("%s[%s]=@@M_hf@@", tbl_name, obf_num(sv, prng))
         end
     end
     local dispatch_table_init = table.concat(disp_parts, "\n")
@@ -313,6 +371,8 @@ end
     local spn_m1_expr  = obf_num(spn_m1, prng)
     local spn_rk2_expr = obf_num(spn_rk2, prng)
     local spn_rk3_expr = obf_num(spn_rk3, prng)
+    local str_c1_expr  = obf_num(encoded_data.str_c1 or 37, prng)
+    local str_c2_expr  = obf_num(encoded_data.str_c2 or 11, prng)
     local k1_c1 = obf_num(encoded_data.k1_c1 or 1103515245, prng)
     local k1_c2 = obf_num(encoded_data.k1_c2 or 2654435761, prng)
     local k2_c1 = obf_num(encoded_data.k2_c1 or 1664525, prng)
@@ -400,7 +460,7 @@ local @@M_exec@@=setmetatable({},{__call=function(@@M_self@@,@@M_pid@@,@@M_inher
     local @@M_soff@@,@@M_nn@@,@@M_sl@@=@@M_e@@[2],@@M_e@@[3],@@M_e@@[4]
     local @@M_chars@@={}
     for @@M_i@@=1,@@M_sl@@ do
-     local @@M_k@@=(@@M_nn@@+@@M_i@@*37+(@@M_i@@*@@M_i@@)*11)%%256
+     local @@M_k@@=(@@M_nn@@+(@@M_ek@@%%256)+@@M_i@@*%s+(@@M_i@@*@@M_i@@)*%s)%%256
      local @@M_eb@@=@@M_BYTE@@(%s,@@M_soff@@+@@M_i@@-1)
      local @@M_ob@@=(%s[@@M_eb@@]-@@M_k@@)%%256
      if @@M_ob@@<0 then @@M_ob@@=@@M_ob@@+256 end
@@ -446,8 +506,8 @@ local @@M_exec@@=setmetatable({},{__call=function(@@M_self@@,@@M_pid@@,@@M_inher
   local @@M_ioff@@=@@M_ibase@@+(@@M_pc@@-1)*12
   local @@M_ew1@@=@@M_ru48@@(@@M_ioff@@)
   local @@M_ew2@@=@@M_ru48@@(@@M_ioff@@+6)
-  local @@M_k1@@=((@@M_ek@@%%65536)*%s+@@M_pc@@*%s)%%2199023255552
-  local @@M_k2@@=((@@M_ek@@%%65536)*%s+@@M_pc@@*%s)%%274877906944
+  local @@M_k1@@=((@@M_ek@@%%65536)*%s+@@M_pc@@*%s+%s*131071)%%2199023255552
+  local @@M_k2@@=((@@M_ek@@%%65536)*%s+@@M_pc@@*%s+%s*65537)%%274877906944
   @@M_pc@@=@@M_pc@@+1
   local @@M_w1@@=(@@M_ew1@@-@@M_k1@@)%%2199023255552
   if @@M_w1@@<0 then @@M_w1@@=@@M_w1@@+2199023255552 end
@@ -466,7 +526,8 @@ local @@M_exec@@=setmetatable({},{__call=function(@@M_self@@,@@M_pid@@,@@M_inher
   @@M_bx@@=@@M_bxs@@
   @@M_sbx@@=@@M_bxs@@-131072
   local @@M_sp1@@=@@M_ss1@@[(@@M_op@@+%s)%%256]
-  local @@M_h@@=@@M_dtbl@@[(@@M_ss2@@[(@@M_sp1@@*%s+%s)%%256]+%s+%s)%%256]
+  local @@M_sv@@=(@@M_ss2@@[(@@M_sp1@@*%s+%s)%%256]+%s+%s)%%256
+  local @@M_h@@=((@@M_sv@@%%2)==0) and @@M_dtbl0@@[@@M_sv@@] or @@M_dtbl1@@[@@M_sv@@]
   if @@M_h@@ then
    local @@M_rf@@,@@M_rv@@=@@M_h@@()
    if @@M_rf@@==@@M_RET_SENTINEL@@ then return @@M_UNP@@(@@M_rv@@,1,@@M_rv@@.n) end
@@ -474,7 +535,7 @@ local @@M_exec@@=setmetatable({},{__call=function(@@M_self@@,@@M_pid@@,@@M_inher
   @@M_ew1@@=0 @@M_ew2@@=0 @@M_w1@@=0 @@M_w2@@=0 @@M_op@@=0 @@M_a@@=0 @@M_b@@=0 @@M_c@@=0 @@M_bx@@=0 @@M_sbx@@=0
  end
  @@M_close_uvs@@(0)
-end})
+end,__metatable=false})
 @@M_make_closure@@=function(@@M_pid@@,@@M_inherited_uvs@@)
  return function(...) return @@M_exec@@(@@M_pid@@,@@M_inherited_uvs@@,@@M_GFV@@ and @@M_GFV@@(1),...) end
 end
@@ -483,9 +544,10 @@ return @@M_make_closure@@(%d,{})(...)
         spn_s1_lit, spn_s2_lit,
         bin_v, bin_v, bin_v, bin_v,
         pto_v, bin_v, bin_v, bin_v, bin_v, bin_v,
+        str_c1_expr, str_c2_expr,
         bin_v, isb_v, vtab_v,
         dispatch_table_init,
-        k1_c1, k1_c2, k2_c1, k2_c2,
+        k1_c1, k1_c2, poison_v, k2_c1, k2_c2, poison_v,
         spn_rk1_expr, spn_m1_expr, spn_rk2_expr, spn_rk3_expr, poison_v,
         encoded_data.root_id
     )

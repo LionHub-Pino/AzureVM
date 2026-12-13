@@ -88,7 +88,7 @@ local function @@CK0@@()
  if @@CN0@@[719]~=719 then @@FC0@@(59)end
  if type~=@@T0@@ or error~=@@E0@@ or select~=@@S0@@ or tostring~=@@TS0@@ or @@T0@@(string)~=@@KS0@@[1] or @@T0@@(table)~=@@KS0@@[1] or @@T0@@(math)~=@@KS0@@[1] or string.byte~=@@BF0@@ or string.char~=@@CF0@@ or string.sub~=@@SF0@@ or string.gsub~=@@GF0@@ or string.find~=@@FF0@@ or table.concat~=@@CAT0@@ or math.floor~=@@FLR0@@ or setmetatable~=@@SMT0@@ then @@FC0@@(71)end
  if @@T0@@(@@DM0@@)==@@KS0@@[2] then
-  if pcall(@@DM0@@,@@P0@@) or pcall(@@DM0@@,@@S0@@) or pcall(@@DM0@@,@@TS0@@) or pcall(@@DM0@@,@@T0@@) then @@FC0@@(89)end
+  if pcall(@@DM0@@,@@P0@@) or pcall(@@DM0@@,@@S0@@) or pcall(@@DM0@@,@@TS0@@) or pcall(@@DM0@@,@@T0@@) or pcall(@@DM0@@,@@SMT0@@) or pcall(@@DM0@@,@@CAT0@@) then @@FC0@@(89)end
  end
  local @@SC0@@,@@SS1@@
  if @@DBG0@@ and @@T0@@(@@DBG0@@.getinfo)==@@KS0@@[2] then
@@ -131,9 +131,9 @@ local function @@CK0@@()
     local @@OK1@@,@@RV1@@=pcall(@@ILC@@,@@S0@@)
     if @@OK1@@ and @@RV1@@==true then @@PS0@@=@@PS0@@+223 end
    end
-   local @@HNS@@={@@EG0@@.hookfunction,@@EG0@@.hookmetamethod,@@EG0@@.replaceclosure,@@EG0@@.setreadonly}
+   local @@HNS@@={@@EG0@@.hookfunction,@@EG0@@.hookmetamethod,@@EG0@@.replaceclosure,@@EG0@@.setreadonly,@@EG0@@.newcclosure}
    if @@T0@@(@@DM0@@)==@@KS0@@[2] then
-    for @@HI0@@=1,4 do
+    for @@HI0@@=1,5 do
      local @@HF0@@=@@HNS@@[@@HI0@@]
      if @@T0@@(@@HF0@@)==@@KS0@@[2] and pcall(@@DM0@@,@@HF0@@) then @@PS0@@=@@PS0@@+229+@@HI0@@ end
     end

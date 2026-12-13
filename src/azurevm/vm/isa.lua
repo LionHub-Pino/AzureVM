@@ -20,9 +20,9 @@ local CANONICAL_OPS = {
 function ISA.new(seed_val)
     local prng = Seed.new(type(seed_val) == "number" and seed_val or 12345)
 
-    -- Multi-handler splitting: 2 distinct global opcode IDs per canonical operation
-    -- Total active handlers: #CANONICAL_OPS * 2 = 92
-    -- Distinct IDs drawn from 0..255
+    -- Multi-handler splitting: 3 distinct global opcode IDs per canonical operation
+    -- Total active handlers: #CANONICAL_OPS * 3 = 138
+    -- Distinct IDs drawn from 0..255, leaving 118 slots for decoys
     local available_ids = {}
     for i = 0, 255 do
         available_ids[i + 1] = i
@@ -36,10 +36,12 @@ function ISA.new(seed_val)
     for _, op_name in ipairs(CANONICAL_OPS) do
         local id1 = available_ids[id_cursor]
         local id2 = available_ids[id_cursor + 1]
-        id_cursor = id_cursor + 2
-        op_map[op_name] = { id1, id2 }
+        local id3 = available_ids[id_cursor + 2]
+        id_cursor = id_cursor + 3
+        op_map[op_name] = { id1, id2, id3 }
         inv_map[id1] = { op = op_name, variant = 1 }
         inv_map[id2] = { op = op_name, variant = 2 }
+        inv_map[id3] = { op = op_name, variant = 3 }
     end
 
     -- Remaining IDs in available_ids are unused slots for real-primitive decoys (H3)

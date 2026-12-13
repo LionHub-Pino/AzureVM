@@ -158,6 +158,8 @@ function Encoder.encode(bundle, isa, options)
     local k2_c1 = prng:range(500000, 1000000000) * 2 + 1
     local k2_c2 = prng:range(500000, 1000000000) * 2 + 1
     local stream_mul = prng:range(2000, 131071) * 2 + 1
+    local str_c1 = prng:range(5, 125) * 2 + 1
+    local str_c2 = prng:range(3, 125) * 2 + 1
 
     -- 3. Serialize prototypes into binary stream
     -- Placeholder 4 bytes for directory offset
@@ -209,7 +211,7 @@ function Encoder.encode(bundle, isa, options)
                 write_u32(pbuf, nonce)
                 local s_enc = {}
                 for j = 1, slen do
-                    local k = (nonce + j * 37 + (j * j) * 11) % 256
+                    local k = (nonce + (entry_key % 256) + j * str_c1 + (j * j) * str_c2) % 256
                     local ob = str_val:byte(j)
                     s_enc[j] = CHAR_LUT[sbox[(ob + k) % 256]]
                 end
@@ -236,7 +238,7 @@ function Encoder.encode(bundle, isa, options)
             if not op_pair then
                 error("Encoder: unknown instruction op " .. tostring(inst.op))
             end
-            local op_id = op_pair[prng:range(1, 2)]
+            local op_id = op_pair[prng:range(1, #op_pair)]
             local a = (inst.a or 0) % 512
             local b = (inst.b or 0) % 512
             local c = (inst.c or 0) % 512
@@ -318,6 +320,8 @@ function Encoder.encode(bundle, isa, options)
         k1_c2      = k1_c2,
         k2_c1      = k2_c1,
         k2_c2      = k2_c2,
+        str_c1     = str_c1,
+        str_c2     = str_c2,
     }
 end
 
