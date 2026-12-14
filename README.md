@@ -166,6 +166,13 @@ AzureVM/
 
 ---
 
+## Contributors
+
+- **LionHub-Pino (Azure)** — Project Creator, Architecture & Lead Maintainer
+- **Antigravity & Gemini** — AI Engineering, VM Hardening, IR Passes & Security Verification
+
+---
+
 ## License
 
 Distributed under the **MIT License**.
