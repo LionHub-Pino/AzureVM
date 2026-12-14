@@ -56,12 +56,33 @@ function RetryWrapper.wrap(source, count, is_compact, seed_val)
     local _tp, _err, _sel, _sh, _unp, _xc, _pc, _pck, _a, _b, _last, _try, _call, _res, _fn_p =
         rvar(), rvar(), rvar(), rvar(), rvar(), rvar(), rvar(), rvar(), rvar(), rvar(), rvar(), rvar(), rvar(), rvar(), rvar()
 
-    local err_msg = "string.char(83,97,102,101,82,101,116,114,121,87,114,97,112,112,101,114,32,114,101,113,117,105,114,101,115,32,112,99,97,108,108,32,111,114,32,120,112,99,97,108,108)"
-    local fn_str  = "string.char(102,117,110,99,116,105,111,110)"
-    local uq_str  = "string.char(117,110,112,97,99,107,32,114,101,113,117,105,114,101,100)"
+    local err_msg_raw = "SafeRetryWrapper requires pcall or xpcall"
+    local fn_str_raw  = "function"
+    local uq_str_raw  = "unpack required"
+    local str_key = prng:range(17, 239)
+    local str_step = prng:range(3, 29)
+    local function enc_bytes(s, k_off)
+        local out = {}
+        for i = 1, #s do
+            local b = (s:byte(i) + str_key + i * str_step + k_off) % 256
+            out[i] = tostring(b)
+        end
+        return "{" .. table.concat(out, ",") .. "}"
+    end
+    local _dec, _t_in, _k_in, _o_in, _i_in, _chr = rvar(), rvar(), rvar(), rvar(), rvar(), rvar()
+    local dec_fn = string.format(
+        'local %s=string.char local function %s(%s,%s)local %s={}for %s=1,#%s do %s[%s]=%s((%s[%s]-%d-%s*%d-%s)%%256)end return table.concat(%s)end',
+        _chr, _dec, _t_in, _k_in, _o_in, _i_in, _t_in, _o_in, _i_in, _chr, _t_in, _i_in, str_key, _i_in, str_step, _k_in, _o_in
+    )
+    local k_fn = prng:range(1, 200)
+    local k_uq = prng:range(1, 200)
+    local k_er = prng:range(1, 200)
+    local fn_str  = string.format('%s(%s,%d)', _dec, enc_bytes(fn_str_raw, k_fn), k_fn)
+    local uq_str  = string.format('%s(%s,%d)', _dec, enc_bytes(uq_str_raw, k_uq), k_uq)
+    local err_msg = string.format('%s(%s,%d)', _dec, enc_bytes(err_msg_raw, k_er), k_er)
     local wrapped = string.format(
-        'return(function(...)local %s,%s,%s=type,error,select local %s=string.char(35)local %s=unpack or(table and table.unpack)local %s,%s=xpcall,pcall local _s_fn,_s_uq=%s,%s if %s(%s)~=_s_fn then %s(_s_uq,0)end if %s(%s)~=_s_fn and %s(%s)~=_s_fn then %s(%s,0)end local function %s(...)return{n=%s(%s,...),...}end local %s=%s(...)local function %s(...) %s end local %s for %s=1,%d do local function %s()return %s(%s(%s,1,%s.n))end local %s if %s(%s)==_s_fn then %s=%s(%s(%s,function(%s)return %s end))else %s=%s(%s(%s))end if %s[1]then return %s(%s,2,%s.n)end %s=%s[2] end %s(%s,0)end)(...);',
-        _tp, _err, _sel, _sh, _unp, _xc, _pc,
+        'return(function(...)local %s,%s,%s=type,error,select %s local %s=%s(35)local %s=unpack or(table and table.unpack)local %s,%s=xpcall,pcall local _s_fn,_s_uq=%s,%s if %s(%s)~=_s_fn then %s(_s_uq,0)end if %s(%s)~=_s_fn and %s(%s)~=_s_fn then %s(%s,0)end local function %s(...)return{n=%s(%s,...),...}end local %s=%s(...)local function %s(...) %s end local %s for %s=1,%d do local function %s()return %s(%s(%s,1,%s.n))end local %s if %s(%s)==_s_fn then %s=%s(%s(%s,function(%s)return %s end))else %s=%s(%s(%s))end if %s[1]then return %s(%s,2,%s.n)end %s=%s[2] end %s(%s,0)end)(...);',
+        _tp, _err, _sel, dec_fn, _sh, _chr, _unp, _xc, _pc,
         fn_str, uq_str,
         _tp, _unp, _err,
         _tp, _xc, _tp, _pc, _err, err_msg,

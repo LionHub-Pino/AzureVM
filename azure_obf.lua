@@ -1,11 +1,11 @@
 #!/usr/bin/env lua
 --[[
-    AzureVM v7.3.0 (AzureObf) - Pure-Lua Clean-Room VM Obfuscator
+    HydroVm v3.1 - Pure-Lua Clean-Room VM Obfuscator
     Zero Prometheus runtime dependency; zero loadstring compilation.
     AST pipeline design inspired by Prometheus (by levno-710).
 ]]
 
-local VERSION = "v7.3.0"
+local VERSION = "v3.1"
 
 local function script_path()
     local str = debug.getinfo(1, "S").source:sub(2)
@@ -26,7 +26,7 @@ local BANNER = [[
     / ___ | / /_/ /_/ / /  /  __/   / /_/ / /_/ / / __/    
    /_/  |_|/___/\__,_/_/   \___/    \____/_.___(_)_/       
                                                            
-   AzureVM ]] .. VERSION .. [[ — Pure-Lua Clean-Room VM Obfuscator
+   HydroVm ]] .. VERSION .. [[ — Pure-Lua Clean-Room VM Obfuscator
    Custom opcode mapping - keyed SPN dispatch - rolling instruction encoding
 ================================================================================
 ]]
@@ -55,7 +55,7 @@ local function print_help()
     print("                           Strong         : Full IR transforms + mode 15 + Anti-Tamper (alias: Solid, Shield)")
     print("                           Vmify          : Pure VM virtualization, zero IR passes")
     print("                           Minify         : Minimal VM wrapper (alias: Clean, Lite)")
-    print("  --header <text>        Custom comment header (default: AzureVM v7.2.0 header)")
+    print("  --header <text>        Custom comment header (default: HydroVm v3.1 header)")
     print("  --compact              Emit a single physical line, including header")
     print("  --retry-count <N>      Payload retries 0..100; also --retry-count=N (Ultra: 3)")
     print("  --seed <number>        Integer 1..2147483647 for deterministic compilation")
@@ -130,7 +130,7 @@ while i <= #args do
         print_help()
         os.exit(0)
     elseif arg == "-v" or arg == "--version" then
-        print("AzureVM " .. VERSION .. " (Pure-Lua Clean-Room Edition)")
+        print("HydroVm " .. VERSION .. " (Pure-Lua Clean-Room Edition)")
         os.exit(0)
     elseif arg == "-o" or arg == "--out" then
         output_file = option_value(i, arg)
@@ -235,7 +235,7 @@ end
 print(BANNER)
 print(string.format("[*] Target Script : %s (%d bytes)", input_file, #source_code))
 print(string.format("[*] Preset        : %s", preset))
-print(string.format("[*] Engine Mode   : AzureVM %s (template mode %d)", VERSION, lph_ver))
+print(string.format("[*] Engine Mode   : HydroVm %s (template mode %d)", VERSION, lph_ver))
 print(string.format("[*] PRNG Seed     : %d", seed))
 if compact then
     print("[*] Output Format : Single-line compact")
@@ -291,4 +291,4 @@ f_out:close()
 print("")
 print(string.format("[+] Obfuscation successfully completed in %.2f seconds!", elapsed))
 print(string.format("[+] Output File: %s (%d bytes)", output_file, #final_code_or_err))
-print("[+] AzureVM " .. VERSION .. " output generated. Run tests before deploying to your target runtime.")
+print("[+] HydroVm " .. VERSION .. " output generated. Run tests before deploying to your target runtime.")

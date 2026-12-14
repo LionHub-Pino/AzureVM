@@ -62,6 +62,14 @@ function ISA.new(seed_val)
     }
     prng:shuffle(w1_fields)
 
+    -- Build-randomized bitfield packing order for w2 (bx_sbx:1048576, call_b:512, call_c:512)
+    local w2_fields = {
+        { name = "bx_sbx", radix = 1048576 },
+        { name = "call_b", radix = 512 },
+        { name = "call_c", radix = 512 },
+    }
+    prng:shuffle(w2_fields)
+
     local shift_patterns = {
         { op = 1, a = 256, b = 65536, c = 16777216, bx = 65536 },
         { op = 256, a = 1, b = 65536, c = 16777216, bx = 65536 },
@@ -79,6 +87,7 @@ function ISA.new(seed_val)
         layout = layout,
         pattern_idx = pattern_idx,
         w1_fields = w1_fields,
+        w2_fields = w2_fields,
     }
 end
 

@@ -1,5 +1,15 @@
 # Changelog
 
+## [v3.1] - 2026-12-14 (HydroVm)
+
+### Changed & Hardened
+- **Rebranded to HydroVm v3.1:** Updated CLI, default output header, documentation, and `azurevm_web` health metadata to **HydroVm v3.1** (preserving Prometheus attribution by levno-710).
+- **Zero-Plaintext Boot & Retry Wrapper (`src/azurevm/vm/runtime.lua`, `retry_wrapper.lua`):** Encrypted all `ERR_*`, `TRACE_NEEDLES`, `KS0`, and `SafeRetryWrapper` strings using per-build rolling-key decoders (`DEC0`), and eliminated constant dead branches (`if true` / `if not true`).
+- **5-Slot Shuffled `S_MAP` & On-Demand Per-Handler Operand Unpacking (`src/azurevm/vm/generator.lua`, `isa.lua`, `encoder.lua`):** Removed the central `w1`/`w2` operand unpacker from the main `while` loop; handlers now unpack only the operands they use from shuffled `w1_fields` and `w2_fields`.
+- **Non-Linear S-Box Coupled Instruction PRF (`src/azurevm/vm/encoder.lua`, `generator.lua`):** Coupled `k1` and `k2` per-instruction keys to `inv_sbox[(pc + ek) % 256]` and runtime-coupled `obf_num_rt` (`rtz_v = #vtab - 255`) to defeat static constant folding.
+- **Anti-`getgc()` Ephemeral LRU String Cache (`src/azurevm/vm/generator.lua`):** Bounded decrypted string cache to 4 ring-buffer slots and cleared them on function exit.
+- **Expanded Polymorphic Variants, Opaque Predicates & `rawget(_G, k)` (`src/azurevm/vm/generator.lua`):** Added structural variants for `CALL`, `RETURN`, `CLOSURE`, `FORLOOP`, `EQ`, `LT`, `TEST`, `DIV`, `MOD`, `GETGLOBAL_CALL`, and `MOVE_RETURN`; added `debug.getinfo(2, "S")` call-stack probe and periodic mid-VM integrity checks.
+
 ## [7.3.0] - 2026-12-14
 
 ### Added

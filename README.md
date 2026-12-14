@@ -1,21 +1,22 @@
-# AzureVM v7.3.0 (AzureObf)
+# HydroVm v3.1 (formerly AzureVM)
 
 <div align="center">
 
 ```text
-       ___                             ____  __      ____  
-      /   | ____  __  __________      / __ \/ /_    / __/  
-     / /| |/_  / / / / / ___/ _ \    / / / / __ \  / /_    
-    / ___ | / /_/ /_/ / /  /  __/   / /_/ / /_/ / / __/    
-   /_/  |_|/___/\__,_/_/   \___/    \____/_.___(_)_/       
+   __  __          __         _    __         
+  / / / /_  ______/ /________| |  / /___ ___  
+ / /_/ / / / / __  / ___/ __ \ | / / __ `__ \ 
+/ __  / /_/ / /_/ / /  / /_/ / |/ / / / / / / 
+/_/ /_/\__, /\__,_/_/   \____/|___/_/ /_/ /_/  
+      /____/                                   
 ```
 
 ### Pure-Lua Clean-Room VM Obfuscator
 *Custom opcode mapping • keyed SPN dispatch • rolling instruction encoding • IR transforms*
 
 [![Website: pinoazure.xyz](https://img.shields.io/badge/Website-pinoazure.xyz-00b4d8.svg?style=flat-square)](https://pinoazure.xyz)
-[![GitHub Stars](https://img.shields.io/github/stars/LionHub-Pino/AzureVM?style=flat-square&color=yellow)](https://github.com/LionHub-Pino/AzureVM/stargazers)
-[![GitHub Forks](https://img.shields.io/github/forks/LionHub-Pino/AzureVM?style=flat-square&color=blue)](https://github.com/LionHub-Pino/AzureVM/network/members)
+[![GitHub Stars](https://img.shields.io/github/stars/LionHub-Pino/HydroVm?style=flat-square&color=yellow)](https://github.com/LionHub-Pino/HydroVm/stargazers)
+[![GitHub Forks](https://img.shields.io/github/forks/LionHub-Pino/HydroVm?style=flat-square&color=blue)](https://github.com/LionHub-Pino/HydroVm/network/members)
 [![License: MIT](https://img.shields.io/badge/License-MIT-green.svg?style=flat-square)](LICENSE)
 [![Lua 5.1](https://img.shields.io/badge/Lua-5.1-blue.svg?style=flat-square)](https://www.lua.org/)
 [![LuaJIT](https://img.shields.io/badge/LuaJIT-Supported-blue.svg?style=flat-square)](https://luajit.org/)
@@ -30,10 +31,10 @@
 
 > [!IMPORTANT]
 > **Historical Foundation Notice:**  
-> **AzureVM** builds upon the AST pipeline concepts and historical foundation of **[Prometheus Lua Obfuscator](https://github.com/prometheus-lua/Prometheus)** by **levno-710**.
+> **HydroVm** (formerly AzureVM) builds upon the AST pipeline concepts and historical foundation of **[Prometheus Lua Obfuscator](https://github.com/prometheus-lua/Prometheus)** by **levno-710**.
 >
 > - **Prometheus (by levno-710):** Credited as the historical AST pipeline foundation and design inspiration.
-> - **AzureVM v7.3.0 Engine:** Standalone clean-room Pure-Lua implementation under `src/azurevm/` with zero Prometheus runtime dependency and zero `loadstring` requirement.
+> - **HydroVm v3.1 Engine:** Standalone clean-room Pure-Lua implementation under `src/azurevm/` with zero Prometheus runtime dependency and zero `loadstring` requirement.
 
 ---
 

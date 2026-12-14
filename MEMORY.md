@@ -22,3 +22,8 @@
 
 6. **Attribution Invariant**:
    - All documentation and core entrypoints publicly credit **Prometheus** (by levno-710) as the historical AST pipeline foundation / inspiration.
+
+7. **v8.0.0 Anti-Deobfuscation Hardening (Luraph v15.2+ & Anti-`getgc()` Parity)**:
+   - Encrypted all boot/retry/runtime error & keyword strings (`KS0`, `ERR_*`, `TRACE_NEEDLES`) with per-build rolling-key decoders (`DEC0`), removing `string.char(...)` plaintext tells and dead `if true`/`if not true` branches.
+   - Added runtime-coupled `obf_num_rt` (`rtz_v = #vtab - 255`), shuffled `w2` bitfields in `isa.lua`/`encoder.lua`/`generator.lua`, expanded true polymorphic opcode variants (`CALL`, `RETURN`, `CLOSURE`, `FORLOOP`, `EQ`, `LT`, `TEST`, `DIV`, `MOD`, `GETGLOBAL_CALL`, `MOVE_RETURN`), added `rawget(_G, k)` fast-path, mid-VM integrity check, `debug.getinfo(2, "S")` call-stack check, and a 4-slot LRU ephemeral string cache (cleared on exit) to resist Roblox `getgc(true)` harvesting.
+   - Eliminated the central `w1`/`w2` operand unpacker in the `while` loop (shrunk `S_MAP` to 5 shuffled slots `R, pc, top, w1, w2` with on-demand per-handler decoding) and coupled `k1`/`k2` instruction PRFs non-linearly to `inv_sbox[(pc + ek) % 256]`.

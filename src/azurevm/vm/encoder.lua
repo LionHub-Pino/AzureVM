@@ -161,6 +161,8 @@ function Encoder.encode(bundle, isa, options)
     local str_c1 = prng:range(5, 125) * 2 + 1
     local str_c2 = prng:range(3, 125) * 2 + 1
     local w_mix  = prng:range(1001, 65535) * 2 + 1
+    local k1_sb_mul = prng:range(1001, 65535) * 2 + 1
+    local k2_sb_mul = prng:range(1001, 65535) * 2 + 1
 
     -- 3. Serialize prototypes into binary stream
     -- Placeholder 4 bytes for directory offset
@@ -266,12 +268,21 @@ function Encoder.encode(bundle, isa, options)
                 w1 = w1 + fvals[fld.name] * mult
                 mult = mult * fld.radix
             end
-            local w2 = bx_sbx + call_b * 1048576 + call_c * 536870912
+            local w2_vals = {
+                bx_sbx = bx_sbx, call_b = call_b, call_c = call_c,
+            }
+            local w2 = 0
+            local m2 = 1
+            for _, fld in ipairs(isa.w2_fields) do
+                w2 = w2 + w2_vals[fld.name] * m2
+                m2 = m2 * fld.radix
+            end
 
-            local k1 = ((entry_key % 65536) * k1_c1 + pc * k1_c2) % POW41
+            local sb_val = inv_sbox[(pc + (entry_key % 256)) % 256]
+            local k1 = ((entry_key % 65536) * k1_c1 + pc * k1_c2 + sb_val * k1_sb_mul) % POW41
             local ew1 = (w1 + k1) % POW41
 
-            local k2 = ((entry_key % 65536) * k2_c1 + pc * k2_c2 + (ew1 % 65536) * w_mix) % POW38
+            local k2 = ((entry_key % 65536) * k2_c1 + pc * k2_c2 + (ew1 % 65536) * w_mix + sb_val * k2_sb_mul) % POW38
             local ew2 = (w2 + k2) % POW38
 
             write_u48(pbuf, ew1)
@@ -330,6 +341,8 @@ function Encoder.encode(bundle, isa, options)
         k1_c2      = k1_c2,
         k2_c1      = k2_c1,
         k2_c2      = k2_c2,
+        k1_sb_mul  = k1_sb_mul,
+        k2_sb_mul  = k2_sb_mul,
         str_c1     = str_c1,
         str_c2     = str_c2,
         w_mix      = w_mix,

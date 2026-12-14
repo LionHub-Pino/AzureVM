@@ -2,33 +2,37 @@
 -- Pure Lua 5.1 / LuaJIT compatible (zero Prometheus, zero loadstring)
 -- Never emits plaintext internal branding or error strings in static output.
 
+local Seed = require("azurevm.frontend.seed")
+
 local Runtime = {}
 
-local function escape_str(s)
+local RAW_STRS = {
+    ERR_PAYLOAD  = "AzureVM payload integrity check failed",
+    ERR_RUNTIME  = "AzureVM runtime integrity check failed",
+    ERR_NO_YIELD = "AzureVM initializer must not yield",
+    ERR_UNAVAIL  = "AzureVM protected initialization is unavailable",
+}
+
+local RAW_NEEDLES = {
+    "hook", "spy", "dump", "deobf", "extractor",
+    "disassembler", "tracer", "profiler", "unluac", "luadec",
+}
+
+local RAW_KS = {
+    "table", "function", "dead", "AZ", "A", "Z", "aAZb",
+    "ZZ", "string", "S", "Lua", "main", "", "suspended",
+}
+
+local function encode_str_expr(s, dec_fn, prng, base_k, step_k)
+    if s == "" then return '""' end
+    local k_off = prng:range(1, 220)
     local out = {}
     for i = 1, #s do
-        out[i] = tostring(s:byte(i))
+        local b = (s:byte(i) + base_k + i * step_k + k_off) % 256
+        out[i] = tostring(b)
     end
-    return "@@CF0@@(" .. table.concat(out, ",") .. ")"
+    return string.format("%s({%s},%d)", dec_fn, table.concat(out, ","), k_off)
 end
-
-local ERR_PAYLOAD  = escape_str("AzureVM payload integrity check failed")
-local ERR_RUNTIME  = escape_str("AzureVM runtime integrity check failed")
-local ERR_NO_YIELD = escape_str("AzureVM initializer must not yield")
-local ERR_UNAVAIL  = escape_str("AzureVM protected initialization is unavailable")
-
-local TRACE_NEEDLES = {
-    escape_str("hook"),
-    escape_str("spy"),
-    escape_str("dump"),
-    escape_str("deobf"),
-    escape_str("extractor"),
-    escape_str("disassembler"),
-    escape_str("tracer"),
-    escape_str("profiler"),
-    escape_str("unluac"),
-    escape_str("luadec"),
-}
 
 function Runtime.validate(options)
     local retries = options.InitializationRetries
@@ -46,7 +50,8 @@ local PRELUDE_TMPL = [=[
 local @@T0@@,@@E0@@,@@S0@@,@@TS0@@=type,error,select,tostring
 local @@P0@@,@@XP0@@,@@CO0@@=pcall,xpcall,coroutine
 local @@SL0@@,@@TL0@@,@@ML0@@=string,table,math
-local @@KS0@@={"table","function","dead","AZ","A","Z","aAZb","ZZ","string","S","Lua","main","","suspended"}
+local function @@DEC0@@(@@DT0@@,@@DK0@@)local @@DO0@@={}for @@DI1@@=1,#@@DT0@@ do @@DO0@@[@@DI1@@]=@@SL0@@.char((@@DT0@@[@@DI1@@]-__BK__-@@DI1@@*__SK__-@@DK0@@)%256)end return @@TL0@@.concat(@@DO0@@)end
+local @@KS0@@=@@KS_INIT@@
 local @@SS0@@=@@T0@@(string)==@@KS0@@[1] and string or {}
 local @@ST0@@=@@T0@@(table)==@@KS0@@[1] and table or {}
 local @@SM0@@=@@T0@@(math)==@@KS0@@[1] and math or {}
@@ -71,9 +76,30 @@ local function @@CC0@@(@@CB0@@,...)
 end
 local pcall=@@T0@@(@@P0@@)==@@KS0@@[2] and @@P0@@ or @@CC0@@
 local function @@CK0@@()
- if not __CHECKS__ then return end
+ __CK_BODY__
+end
+local function @@TE0@@(@@V0@@)
+ if @@T0@@(@@V0@@)~=@@KS0@@[9] then return false end
+ return @@FF0@@(@@V0@@,@@ERR_PAYLOAD@@,1,true)~=nil or @@FF0@@(@@V0@@,@@ERR_RUNTIME@@,1,true)~=nil or @@FF0@@(@@V0@@,@@ERR_NO_YIELD@@,1,true)~=nil or @@FF0@@(@@V0@@,@@ERR_UNAVAIL@@,1,true)~=nil
+end
+local function @@RI0@@(@@CB0@@,@@RT0@@)
+ local @@LF0@@
+ for @@AT0@@=1,@@RT0@@+1 do
+  local @@OK0@@,@@VL0@@
+  if @@T0@@(@@XP0@@)==@@KS0@@[2] then
+   @@OK0@@,@@VL0@@=@@XP0@@(@@CB0@@,function(@@PR0@@)return @@PR0@@ end)
+  else @@OK0@@,@@VL0@@=pcall(@@CB0@@) end
+  if @@OK0@@ then return @@VL0@@ end
+  if @@TE0@@(@@VL0@@) then @@E0@@(@@VL0@@,0)end
+  @@LF0@@=@@VL0@@
+ end
+ @@E0@@(@@LF0@@,0)
+end
+]=]
+
+local CK_BODY_TMPL = [=[
  local function @@FC0@@(@@DL0@@)
-  if __POISON__ then @@PS0@@=@@PS0@@+(@@DL0@@ or 137) else @@E0@@(@@ERR_RUNTIME@@,0) end
+  __FC_BODY__
  end
  if @@T0@@(@@BF0@@)~=@@KS0@@[2] or @@T0@@(@@CF0@@)~=@@KS0@@[2] or @@T0@@(@@SF0@@)~=@@KS0@@[2] or @@T0@@(@@GF0@@)~=@@KS0@@[2] or @@T0@@(@@FF0@@)~=@@KS0@@[2] or @@T0@@(@@CAT0@@)~=@@KS0@@[2] or @@T0@@(@@FLR0@@)~=@@KS0@@[2] or @@T0@@(@@SMT0@@)~=@@KS0@@[2] or @@T0@@(@@UNP0@@)~=@@KS0@@[2] then @@FC0@@(11)end
  if @@BF0@@(@@KS0@@[4],1)~=65 or @@CF0@@(65,90)~=@@KS0@@[4] or @@SF0@@(@@KS0@@[7],2,3)~=@@KS0@@[4] or @@GF0@@(@@KS0@@[4],@@KS0@@[5],@@KS0@@[6])~=@@KS0@@[8] or @@CAT0@@({@@KS0@@[5],@@KS0@@[6]})~=@@KS0@@[4] or @@FLR0@@(1.75)~=1 then @@FC0@@(23)end
@@ -108,6 +134,7 @@ local function @@CK0@@()
    if @@T0@@(@@DI0@@.source)==@@KS0@@[9] and #@@DI0@@.source>0 then @@SC0@@=@@DI0@@.source end
    if @@T0@@(@@DI0@@.short_src)==@@KS0@@[9] and #@@DI0@@.short_src>0 then @@SS1@@=@@DI0@@.short_src end
   end
+  pcall(@@DBG0@@.getinfo,2,@@KS0@@[10])
  end
  if @@DBG0@@ and @@T0@@(@@DBG0@@.traceback)==@@KS0@@[2] and @@T0@@(@@LW0@@)==@@KS0@@[2] then
   local @@OK0@@,@@TR0@@=pcall(@@DBG0@@.traceback,@@KS0@@[13],1)
@@ -131,43 +158,27 @@ local function @@CK0@@()
    end
   end
  end
- if __ROBLOX__ then
-  local @@EG0@@=(getfenv and getfenv()) or _ENV or _G
-  if @@T0@@(@@EG0@@)==@@KS0@@[1] then
-   local @@ILC@@=@@EG0@@.islclosure
-   if @@T0@@(@@ILC@@)==@@KS0@@[2] then
-    local @@OK0@@,@@RV0@@=pcall(@@ILC@@,@@P0@@)
-    if @@OK0@@ and @@RV0@@==true then @@PS0@@=@@PS0@@+211 end
-    local @@OK1@@,@@RV1@@=pcall(@@ILC@@,@@S0@@)
-    if @@OK1@@ and @@RV1@@==true then @@PS0@@=@@PS0@@+223 end
-   end
-   local @@HNS@@={@@EG0@@.hookfunction,@@EG0@@.hookmetamethod,@@EG0@@.replaceclosure,@@EG0@@.setreadonly,@@EG0@@.newcclosure,@@EG0@@.request,@@EG0@@.http_request,@@T0@@(@@EG0@@.syn)==@@KS0@@[1] and @@EG0@@.syn.request or nil,@@T0@@(@@EG0@@.http)==@@KS0@@[1] and @@EG0@@.http.request or nil}
-   if @@T0@@(@@DM0@@)==@@KS0@@[2] then
-    for @@HI0@@=1,9 do
-     local @@HF0@@=@@HNS@@[@@HI0@@]
-     if @@T0@@(@@HF0@@)==@@KS0@@[2] and pcall(@@DM0@@,@@HF0@@) then @@PS0@@=@@PS0@@+229+@@HI0@@ end
-    end
+ __ROBLOX_BODY__
+]=]
+
+local ROBLOX_BODY_TMPL = [=[
+ local @@EG0@@=(getfenv and getfenv()) or _ENV or _G
+ if @@T0@@(@@EG0@@)==@@KS0@@[1] then
+  local @@ILC@@=@@EG0@@.islclosure
+  if @@T0@@(@@ILC@@)==@@KS0@@[2] then
+   local @@OK0@@,@@RV0@@=pcall(@@ILC@@,@@P0@@)
+   if @@OK0@@ and @@RV0@@==true then @@PS0@@=@@PS0@@+211 end
+   local @@OK1@@,@@RV1@@=pcall(@@ILC@@,@@S0@@)
+   if @@OK1@@ and @@RV1@@==true then @@PS0@@=@@PS0@@+223 end
+  end
+  local @@HNS@@={@@EG0@@.hookfunction,@@EG0@@.hookmetamethod,@@EG0@@.replaceclosure,@@EG0@@.setreadonly,@@EG0@@.newcclosure,@@EG0@@.request,@@EG0@@.http_request,@@T0@@(@@EG0@@.syn)==@@KS0@@[1] and @@EG0@@.syn.request or nil,@@T0@@(@@EG0@@.http)==@@KS0@@[1] and @@EG0@@.http.request or nil}
+  if @@T0@@(@@DM0@@)==@@KS0@@[2] then
+   for @@HI0@@=1,9 do
+    local @@HF0@@=@@HNS@@[@@HI0@@]
+    if @@T0@@(@@HF0@@)==@@KS0@@[2] and pcall(@@DM0@@,@@HF0@@) then @@PS0@@=@@PS0@@+229+@@HI0@@ end
    end
   end
  end
-end
-local function @@TE0@@(@@V0@@)
- if @@T0@@(@@V0@@)~=@@KS0@@[9] then return false end
- return @@FF0@@(@@V0@@,@@ERR_PAYLOAD@@,1,true)~=nil or @@FF0@@(@@V0@@,@@ERR_RUNTIME@@,1,true)~=nil or @@FF0@@(@@V0@@,@@ERR_NO_YIELD@@,1,true)~=nil or @@FF0@@(@@V0@@,@@ERR_UNAVAIL@@,1,true)~=nil
-end
-local function @@RI0@@(@@CB0@@,@@RT0@@)
- local @@LF0@@
- for @@AT0@@=1,@@RT0@@+1 do
-  local @@OK0@@,@@VL0@@
-  if @@T0@@(@@XP0@@)==@@KS0@@[2] then
-   @@OK0@@,@@VL0@@=@@XP0@@(@@CB0@@,function(@@PR0@@)return @@PR0@@ end)
-  else @@OK0@@,@@VL0@@=pcall(@@CB0@@) end
-  if @@OK0@@ then return @@VL0@@ end
-  if @@TE0@@(@@VL0@@) then @@E0@@(@@VL0@@,0)end
-  @@LF0@@=@@VL0@@
- end
- @@E0@@(@@LF0@@,0)
-end
 ]=]
 
 local KEYS = {
@@ -175,7 +186,8 @@ local KEYS = {
     "BF0","CF0","SF0","GF0","FF0","LW0","DM0","CAT0","FLR0","SMT0","GMT0","DBG0","PS0","SH0",
     "PK0","CC0","CB0","AG0","TH0","RS0","CK0","FC0","DL0","MV0","MI0","CN0","K0","SC0","SS1","DI0","TR0",
     "TL1","SP0","ST1","PN0","LP0","SL1","PI0","ND0","NI0","EG0","ILC","RV0","OK1","RV1","HNS","HI0","HF0","TE0","V0","RI0",
-    "RT0","LF0","AT0","OK0","VL0","PR0","IR0","RE0","MC0","EP0","CT0"
+    "RT0","LF0","AT0","OK0","VL0","PR0","IR0","RE0","MC0","EP0","CT0",
+    "DEC0","DT0","DK0","DO0","DI1"
 }
 
 function Runtime.wrap(decoder, exports, options, ng, capscheck_export, poison_export)
@@ -183,13 +195,10 @@ function Runtime.wrap(decoder, exports, options, ng, capscheck_export, poison_ex
     local use_checks = (options.RuntimeChecks == true)
     local use_roblox = (options.RobloxAntiTamper == true) or (options.SilentPoisoning == true)
     local use_poison = (options.SilentPoisoning == true)
-    local map = {
-        ERR_PAYLOAD = ERR_PAYLOAD,
-        ERR_RUNTIME = ERR_RUNTIME,
-        ERR_NO_YIELD = ERR_NO_YIELD,
-        ERR_UNAVAIL = ERR_UNAVAIL,
-        TRACE_NEEDLES = "{" .. table.concat(TRACE_NEEDLES, ",") .. "}",
-    }
+    local prng = Seed.new(type(options.Seed) == "number" and options.Seed or 314159)
+    local base_k = prng:range(19, 231)
+    local step_k = prng:range(3, 27)
+    local map = {}
     for i = 1, #KEYS do
         local k = KEYS[i]
         map[k] = ng and ng() or ("_r_" .. k:lower())
@@ -200,16 +209,42 @@ function Runtime.wrap(decoder, exports, options, ng, capscheck_export, poison_ex
     if poison_export then
         map.PS0 = poison_export
     end
+    local dec_name = map.DEC0
+    map.ERR_PAYLOAD  = encode_str_expr(RAW_STRS.ERR_PAYLOAD,  dec_name, prng, base_k, step_k)
+    map.ERR_RUNTIME  = encode_str_expr(RAW_STRS.ERR_RUNTIME,  dec_name, prng, base_k, step_k)
+    map.ERR_NO_YIELD = encode_str_expr(RAW_STRS.ERR_NO_YIELD, dec_name, prng, base_k, step_k)
+    map.ERR_UNAVAIL  = encode_str_expr(RAW_STRS.ERR_UNAVAIL,  dec_name, prng, base_k, step_k)
+    local needles_enc = {}
+    for i = 1, #RAW_NEEDLES do
+        needles_enc[i] = encode_str_expr(RAW_NEEDLES[i], dec_name, prng, base_k, step_k)
+    end
+    map.TRACE_NEEDLES = "{" .. table.concat(needles_enc, ",") .. "}"
+    local ks_enc = {}
+    for i = 1, #RAW_KS do
+        ks_enc[i] = encode_str_expr(RAW_KS[i], dec_name, prng, base_k, step_k)
+    end
+    map.KS_INIT = "{" .. table.concat(ks_enc, ",") .. "}"
+
+    local ck_body = ""
+    if use_checks then
+        ck_body = CK_BODY_TMPL
+        local fc_body = use_poison and "@@PS0@@=@@PS0@@+(@@DL0@@ or 137)" or "@@E0@@(@@ERR_RUNTIME@@,0)"
+        ck_body = ck_body:gsub("__FC_BODY__", fc_body)
+        ck_body = ck_body:gsub("__ROBLOX_BODY__", use_roblox and ROBLOX_BODY_TMPL or "")
+    end
+
     local prelude = PRELUDE_TMPL
-    prelude = prelude:gsub("__CHECKS__", use_checks and "true" or "false")
-    prelude = prelude:gsub("__ROBLOX__", use_roblox and "true" or "false")
-    prelude = prelude:gsub("__POISON__", use_poison and "true" or "false")
+    prelude = prelude:gsub("__CK_BODY__", ck_body)
+    prelude = prelude:gsub("__BK__", tostring(base_k))
+    prelude = prelude:gsub("__SK__", tostring(step_k))
     prelude = prelude:gsub("@@([A-Z0-9_]+)@@", function(k) return map[k] or ("@@" .. k .. "@@") end)
     prelude = prelude:gsub("@@CF0@@", map.CF0)
     local ir0 = map.IR0
+    decoder = decoder:gsub("@@ERR_PAYLOAD@@", map.ERR_PAYLOAD)
     return prelude .. "\nlocal " .. ir0 .. "=" .. map.RI0 .. "(function()\n" .. map.CK0 .. "()\n" .. decoder ..
         "\n" .. map.CK0 .. "()\nreturn {" .. table.concat(exports, ",") .. "}\nend," .. retries .. ")\nlocal " ..
-        table.concat(exports, ",") .. "=" .. map.UNP0 .. "(" .. ir0 .. ",1," .. #exports .. ")\n" .. ir0 .. "=nil\n"
+        table.concat(exports, ",") .. "=" .. map.UNP0 .. "(" .. ir0 .. ",1," .. #exports .. ")\n" .. ir0 .. "=nil\n",
+        map.ERR_PAYLOAD
 end
 
 return Runtime
