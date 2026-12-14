@@ -46,7 +46,7 @@ local PRELUDE_TMPL = [=[
 local @@T0@@,@@E0@@,@@S0@@,@@TS0@@=type,error,select,tostring
 local @@P0@@,@@XP0@@,@@CO0@@=pcall,xpcall,coroutine
 local @@SL0@@,@@TL0@@,@@ML0@@=string,table,math
-local @@KS0@@={"table","function","dead","AZ","A","Z","aAZb","ZZ","string","S","Lua","main",""}
+local @@KS0@@={"table","function","dead","AZ","A","Z","aAZb","ZZ","string","S","Lua","main","","suspended"}
 local @@SS0@@=@@T0@@(string)==@@KS0@@[1] and string or {}
 local @@ST0@@=@@T0@@(table)==@@KS0@@[1] and table or {}
 local @@SM0@@=@@T0@@(math)==@@KS0@@[1] and math or {}
@@ -55,6 +55,7 @@ local @@BF0@@,@@CF0@@,@@SF0@@,@@GF0@@,@@FF0@@=@@SS0@@.byte,@@SS0@@.char,@@SS0@@.
 local @@LW0@@,@@DM0@@=@@SS0@@.lower,@@SS0@@.dump
 local @@CAT0@@,@@FLR0@@,@@SMT0@@,@@GMT0@@=@@ST0@@.concat,@@SM0@@.floor,setmetatable,getmetatable
 local @@DBG0@@=@@T0@@(debug)==@@KS0@@[1] and debug or nil
+local @@RE0@@=rawequal
 local @@PS0@@=0
 local @@SH0@@=@@CF0@@(35)
 local function @@PK0@@(...)return {n=@@S0@@(@@SH0@@,...),...}end
@@ -86,6 +87,15 @@ local function @@CK0@@()
  end
  local @@CN0@@=@@SMT0@@({},{__index=function(_,@@K0@@)return @@K0@@ end})
  if @@CN0@@[719]~=719 then @@FC0@@(59)end
+ if @@T0@@(@@RE0@@)==@@KS0@@[2] and (@@RE0@@({},{}) or not @@RE0@@(@@CN0@@,@@CN0@@)) then @@FC0@@(61)end
+ local @@MC0@@=@@SMT0@@({},{__call=function(_,@@K0@@)return @@K0@@+1 end})
+ if @@MC0@@(41)~=42 then @@FC0@@(63)end
+ local @@EP0@@=pcall(@@E0@@,@@KS0@@[13],0)
+ if @@EP0@@ then @@FC0@@(67)end
+ if @@T0@@(@@CO0@@)==@@KS0@@[1] and @@T0@@(@@CO0@@.create)==@@KS0@@[2] and @@T0@@(@@CO0@@.status)==@@KS0@@[2] then
+  local @@CT0@@=@@CO0@@.create(function()end)
+  if @@CO0@@.status(@@CT0@@)~=@@KS0@@[14] then @@FC0@@(69)end
+ end
  if type~=@@T0@@ or error~=@@E0@@ or select~=@@S0@@ or tostring~=@@TS0@@ or @@T0@@(string)~=@@KS0@@[1] or @@T0@@(table)~=@@KS0@@[1] or @@T0@@(math)~=@@KS0@@[1] or string.byte~=@@BF0@@ or string.char~=@@CF0@@ or string.sub~=@@SF0@@ or string.gsub~=@@GF0@@ or string.find~=@@FF0@@ or table.concat~=@@CAT0@@ or math.floor~=@@FLR0@@ or setmetatable~=@@SMT0@@ then @@FC0@@(71)end
  if @@T0@@(@@DM0@@)==@@KS0@@[2] then
   if pcall(@@DM0@@,@@P0@@) or pcall(@@DM0@@,@@S0@@) or pcall(@@DM0@@,@@TS0@@) or pcall(@@DM0@@,@@T0@@) or pcall(@@DM0@@,@@SMT0@@) or pcall(@@DM0@@,@@CAT0@@) then @@FC0@@(89)end
@@ -165,7 +175,7 @@ local KEYS = {
     "BF0","CF0","SF0","GF0","FF0","LW0","DM0","CAT0","FLR0","SMT0","GMT0","DBG0","PS0","SH0",
     "PK0","CC0","CB0","AG0","TH0","RS0","CK0","FC0","DL0","MV0","MI0","CN0","K0","SC0","SS1","DI0","TR0",
     "TL1","SP0","ST1","PN0","LP0","SL1","PI0","ND0","NI0","EG0","ILC","RV0","OK1","RV1","HNS","HI0","HF0","TE0","V0","RI0",
-    "RT0","LF0","AT0","OK0","VL0","PR0","IR0"
+    "RT0","LF0","AT0","OK0","VL0","PR0","IR0","RE0","MC0","EP0","CT0"
 }
 
 function Runtime.wrap(decoder, exports, options, ng, capscheck_export, poison_export)
