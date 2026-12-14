@@ -40,21 +40,14 @@ function RetryWrapper.wrap(source, count, is_compact, seed_val)
 
     local body_flat = body:gsub("[\r\n]+", " ")
     local prng = Seed.new(type(seed_val) == "number" and seed_val or 918273)
-    local alpha_f = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ_"
-    local alpha_r = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_"
+    local id_prefixes = { "a", "v", "s" }
     local used = {}
     local function rvar()
         while true do
-            local len = prng:range(5, 8)
-            local p = {}
-            local c1 = prng:range(1, #alpha_f)
-            p[1] = alpha_f:sub(c1, c1)
-            for j = 2, len do
-                local cj = prng:range(1, #alpha_r)
-                p[j] = alpha_r:sub(cj, cj)
-            end
-            local id = table.concat(p)
-            if not used[id] and id ~= "and" and id ~= "end" and id ~= "for" and id ~= "not" and id ~= "nil" and id ~= "local" and id ~= "while" and id ~= "until" and id ~= "break" and id ~= "false" and id ~= "then" and id ~= "else" and id ~= "elseif" and id ~= "return" and id ~= "function" and id ~= "repeat" then
+            local pfx = id_prefixes[prng:range(1, 3)]
+            local num = prng:range(10, 999999)
+            local id = pfx .. tostring(num)
+            if not used[id] then
                 used[id] = true
                 return id
             end

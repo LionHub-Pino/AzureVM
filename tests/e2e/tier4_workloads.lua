@@ -189,7 +189,7 @@ suite:test("T4_W3_license_auth_short_and_full_paths", "FA1+FA4+FA6+FA7", functio
         local ok3, r3 = verify("PRO-2000-0", 1500)
         return ok1, r1, ok2, r2, ok3, r3
     ]]
-    for _, preset in ipairs({ "AzureGodUltra", "Luraph15_2" }) do
+    for _, preset in ipairs({ "AzureGodUltra", "Azure15_2" }) do
         E2E.assert_compile_and_match(short_src, {
             preset = preset, compact = true, seed = 4103, args = E2E.pack("AZ-KEY-9921"),
         }, E2E.pack(true))

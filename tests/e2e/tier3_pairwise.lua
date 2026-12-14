@@ -123,7 +123,7 @@ suite:test("T3_P06_NarrowSandbox_CountHook_NeutralFilename_AzureGodUltra", "FA4+
         for i = 1, 30 do total = total + i end
         return total, "sandbox_clean"
     ]]
-    local out_l152 = E2E.compile(src, { preset = "Luraph15_2", compact = true, seed = 3106 })
+    local out_l152 = E2E.compile(src, { preset = "Azure15_2", compact = true, seed = 3106 })
     local r_narrow = E2E.run_code(out_l152, {
         env = E2E.make_narrow_sandbox(),
         chunkname = "@hook_config.lua",
@@ -145,14 +145,14 @@ suite:test("T3_P06_NarrowSandbox_CountHook_NeutralFilename_AzureGodUltra", "FA4+
     assert(ok, err)
 end)
 
-suite:test("T3_P07_LargeConstPool_SETLIST_Closures_Luraph15_2", "FA1+FA2+FA4", function()
+suite:test("T3_P07_LargeConstPool_SETLIST_Closures_Azure15_2", "FA1+FA2+FA4", function()
     local parts = { "local pool = {" }
     for i = 1, 270 do
         parts[#parts + 1] = string.format("'C_%d',", i)
     end
     parts[#parts + 1] = "}; return function(idx) return #pool, pool[1], pool[idx], pool[270] end"
     local src = table.concat(parts, " ")
-    local out = E2E.compile(src, { preset = "Luraph15_2", compact = true, seed = 3107 })
+    local out = E2E.compile(src, { preset = "Azure15_2", compact = true, seed = 3107 })
     local run = E2E.run_code(out)
     assert(run.ok and type(run.results[1]) == "function")
     local n, a, b, c = run.results[1](258)
@@ -198,13 +198,13 @@ suite:test("T3_P09_Tailcall_MultiReturn_Varargs_MBA_AzureGodUltra", "FA1+FA2+FA4
     E2E.assert_parity(src, { preset = "AzureGodUltra", compact = true, seed = 3109 })
 end)
 
-suite:test("T3_P10_Header_RetryCount0_BinaryStrings_Luraph15_2", "FA2+FA4", function()
+suite:test("T3_P10_Header_RetryCount0_BinaryStrings_Azure15_2", "FA2+FA4", function()
     local src = [[
         local b = "\0\1\255ABC"
         return #b, string.byte(b, 1, 4)
     ]]
     local out = E2E.compile(src, {
-        preset = "Luraph15_2",
+        preset = "Azure15_2",
         compact = false,
         header = "PAIR_HDR_10",
         retry_count = 0,

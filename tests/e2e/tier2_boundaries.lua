@@ -16,14 +16,14 @@ local suite = E2E.new_suite("Tier2_Boundaries")
 
 suite:test("T2_FA1_one_instruction_return", "FA1", function()
     local src = "return 1"
-    for _, preset in ipairs({ "AzureGodUltra", "Luraph15_2" }) do
+    for _, preset in ipairs({ "AzureGodUltra", "Azure15_2" }) do
         E2E.assert_compile_and_match(src, { preset = preset, compact = true, seed = 1001 }, E2E.pack(1))
     end
 end)
 
 suite:test("T2_FA1_empty_return_zero_values", "FA1", function()
     local src = "return"
-    for _, preset in ipairs({ "AzureGodUltra", "Luraph15_2" }) do
+    for _, preset in ipairs({ "AzureGodUltra", "Azure15_2" }) do
         local out = E2E.compile(src, { preset = preset, compact = true, seed = 1002 })
         local run = E2E.run_code(out)
         assert(run.ok and run.results.n == 0, preset .. " expected 0 returns, got " .. tostring(run.results.n))
@@ -50,7 +50,7 @@ suite:test("T2_FA1_150_locals_register_pressure", "FA1", function()
     end
     lines[#lines + 1] = "return " .. table.concat(terms, " + ")
     local src = table.concat(lines, "\n")
-    E2E.assert_compile_and_match(src, { preset = "Luraph15_2", compact = true, seed = 1004 },
+    E2E.assert_compile_and_match(src, { preset = "Azure15_2", compact = true, seed = 1004 },
         E2E.pack(11325))
 end)
 
@@ -101,7 +101,7 @@ suite:test("T2_FA2_over_256_unique_constants", "FA2", function()
     end
     parts[#parts + 1] = "}; return #t, t[1], t[255], t[256], t[257], t[300]"
     local src = table.concat(parts, " ")
-    E2E.assert_compile_and_match(src, { preset = "Luraph15_2", compact = true, seed = 2001 },
+    E2E.assert_compile_and_match(src, { preset = "Azure15_2", compact = true, seed = 2001 },
         E2E.pack(300, "K_001", "K_255", "K_256", "K_257", "K_300"))
 end)
 
@@ -148,7 +148,7 @@ end)
 suite:test("T2_FA2_large_string_over_65kb", "FA2", function()
     local payload = string.rep("AZ9", 22000) -- 66,000 bytes
     local src = string.format('local s = %q; return #s, s:sub(1, 6), s:sub(-6)', payload)
-    E2E.assert_compile_and_match(src, { preset = "Luraph15_2", compact = true, seed = 2005 },
+    E2E.assert_compile_and_match(src, { preset = "Azure15_2", compact = true, seed = 2005 },
         E2E.pack(66000, "AZ9AZ9", "AZ9AZ9"))
 end)
 
@@ -190,7 +190,7 @@ suite:test("T2_FA3_coroutine_error_propagation_types", "FA3", function()
         local ok4, e4 = run_err(nil)
         return ok1, e1, ok2, e2.code, ok3, e3, ok4, e4 == nil
     ]]
-    E2E.assert_compile_and_match(src, { preset = "Luraph15_2", compact = true, seed = 3002 },
+    E2E.assert_compile_and_match(src, { preset = "Azure15_2", compact = true, seed = 3002 },
         E2E.pack(false, "str_err", false, 418, false, false, false, true))
 end)
 
@@ -255,7 +255,7 @@ end)
 
 suite:test("T2_FA4_empty_newline_comment_return_chunks", "FA4", function()
     for _, src in ipairs({ "\n", "-- empty chunk\n", "return\n" }) do
-        for _, preset in ipairs({ "AzureGodUltra", "Luraph15_2" }) do
+        for _, preset in ipairs({ "AzureGodUltra", "Azure15_2" }) do
             local out = E2E.compile(src, { preset = preset, compact = true, seed = 4001 })
             local run = E2E.run_code(out)
             assert(run.ok and run.results.n == 0, "Failed empty-ish chunk on " .. preset)
@@ -264,17 +264,17 @@ suite:test("T2_FA4_empty_newline_comment_return_chunks", "FA4", function()
 end)
 
 suite:test("T2_FA4_zero_byte_cli_rejects_cleanly", "FA4", function()
-    local res = E2E.compile_cli_raw("", { preset = "Luraph15_2", seed = 4002 })
+    local res = E2E.compile_cli_raw("", { preset = "Azure15_2", seed = 4002 })
     assert(not res.ok and res.exit_code ~= 0, "0-byte input unexpectedly succeeded")
 end)
 
 suite:test("T2_FA4_seed_bounds_1_and_max_int32", "FA4", function()
     local src = "return 99"
     for _, s in ipairs({ 1, 2147483647 }) do
-        E2E.assert_compile_and_match(src, { preset = "Luraph15_2", compact = true, seed = s }, E2E.pack(99))
+        E2E.assert_compile_and_match(src, { preset = "Azure15_2", compact = true, seed = s }, E2E.pack(99))
     end
     for _, bad in ipairs({ 0, -1, 2147483648, "1.5", "abc" }) do
-        local r = E2E.compile_cli_raw(src, { preset = "Luraph15_2", seed = bad })
+        local r = E2E.compile_cli_raw(src, { preset = "Azure15_2", seed = bad })
         assert(not r.ok and r.exit_code ~= 0, "Invalid seed accepted: " .. tostring(bad))
     end
 end)
@@ -296,15 +296,15 @@ end)
 suite:test("T2_FA4_invalid_cli_flags_rejected", "FA4", function()
     local r1 = E2E.compile_cli_raw("return 1", { preset = "NoSuchPreset999", seed = 4005 })
     assert(not r1.ok and r1.exit_code ~= 0, "Unknown preset accepted")
-    local r2 = E2E.compile_cli_raw("return 1", { omit_input = true, input_override = "-", preset = "Luraph15_2", seed = 4005 })
+    local r2 = E2E.compile_cli_raw("return 1", { omit_input = true, input_override = "-", preset = "Azure15_2", seed = 4005 })
     assert(not r2.ok and r2.exit_code ~= 0, "Stdin '-' accepted")
-    local r3 = E2E.compile_cli_raw("return 1", { preset = "Luraph15_2", seed = 4005, extra_args = { "--preset=Luraph" } })
+    local r3 = E2E.compile_cli_raw("return 1", { preset = "Azure15_2", seed = 4005, extra_args = { "--preset=AzureCore" } })
     assert(not r3.ok and r3.exit_code ~= 0, "--preset= syntax accepted")
 end)
 
 suite:test("T2_FA4_default_output_filename_luau", "FA4", function()
     local r = E2E.compile_cli_raw("local x: number = 12\nreturn x * 2", {
-        preset = "Luraph15_2", seed = 4006, compact = true, omit_out = true, ext = ".luau",
+        preset = "Azure15_2", seed = 4006, compact = true, omit_out = true, ext = ".luau",
     })
     assert(r.ok and r.output ~= nil, "Default output for .luau missing: " .. r.log)
     local run = E2E.run_code(r.output)
@@ -323,7 +323,7 @@ end)
 
 suite:test("T2_FA5_luau_empty_and_multiline_backticks", "FA5", function()
     local src = "local e = ``\nlocal x = 9\nlocal m = `lineA\nval={x}`\nreturn e, m"
-    E2E.assert_compile_and_match(src, { preset = "Luraph15_2", compact = true, seed = 5002, ext = ".luau" },
+    E2E.assert_compile_and_match(src, { preset = "Azure15_2", compact = true, seed = 5002, ext = ".luau" },
         E2E.pack("", "lineA\nval=9"))
 end)
 
@@ -361,7 +361,7 @@ suite:test("T2_FA5_luau_compound_field_and_index", "FA5", function()
         arr[1] ..= "_luau"
         return obj.x, arr[1]
     ]]
-    E2E.assert_compile_and_match(src, { preset = "Luraph15_2", compact = true, seed = 5005, ext = ".luau" },
+    E2E.assert_compile_and_match(src, { preset = "Azure15_2", compact = true, seed = 5005, ext = ".luau" },
         E2E.pack(20, "hi_luau"))
 end)
 
@@ -371,7 +371,7 @@ end)
 
 suite:test("T2_FA6_minimal_1_instr_narrow_sandbox", "FA6", function()
     local src = "return 7"
-    for _, preset in ipairs({ "AzureGodUltra", "Luraph15_2" }) do
+    for _, preset in ipairs({ "AzureGodUltra", "Azure15_2" }) do
         local env = E2E.make_narrow_sandbox()
         E2E.assert_compile_and_match(src, { preset = preset, compact = true, seed = 6001, env = env },
             E2E.pack(7))
@@ -505,7 +505,7 @@ suite:test("T2_FA8_many_unique_strings_100", "FA8", function()
     end
     parts[#parts + 1] = "}; return #list, list[1], list[50], list[100]"
     local src = table.concat(parts, " ")
-    E2E.assert_compile_and_match(src, { preset = "Luraph15_2", compact = true, seed = 8002 },
+    E2E.assert_compile_and_match(src, { preset = "Azure15_2", compact = true, seed = 8002 },
         E2E.pack(100, "STR_001_17", "STR_050_850", "STR_100_1700"))
 end)
 
@@ -517,7 +517,7 @@ suite:test("T2_FA8_deep_recursion_200_frames", "FA8", function()
         end
         return rec(200)
     ]]
-    E2E.assert_compile_and_match(src, { preset = "Luraph15_2", compact = true, seed = 8003 },
+    E2E.assert_compile_and_match(src, { preset = "Azure15_2", compact = true, seed = 8003 },
         E2E.pack(200))
 end)
 

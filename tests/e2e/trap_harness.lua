@@ -1,5 +1,5 @@
 -- R1 Adversarial Trap Harness & Clean-Environment Zero-FP Matrix
--- Tests --preset AzureGodUltra and --preset Luraph15_2 (--compact --seed 12345)
+-- Tests --preset AzureGodUltra and --preset Azure15_2 (--compact --seed 12345)
 -- across short (<15 instr) and multi-closure fixtures.
 --
 -- Exit semantics:
@@ -14,7 +14,7 @@ package.path = e2e_dir .. "/lib/?.lua;" .. package.path
 local E2E = require("e2e_common")
 local suite = E2E.new_suite("R1_TrapHarness")
 
-local PRESETS = { "AzureGodUltra", "Luraph15_2" }
+local PRESETS = { "AzureGodUltra", "Azure15_2" }
 
 local FIXTURES = {
     short_str = {

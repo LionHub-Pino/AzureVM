@@ -98,9 +98,9 @@ local presets = {
 	},
 
 	-- =====================================================================
-	-- Luraph: AzureVM baseline template mode 14 (default)
+	-- AzureCore: AzureVM baseline template mode 14 (default)
 	-- =====================================================================
-	["Luraph"] = {
+	["AzureCore"] = {
 		LuaVersion = "Lua51",
 		VarNamePrefix = "",
 		NameGenerator = "MangledShuffled",
@@ -112,9 +112,9 @@ local presets = {
 	},
 
 	-- =====================================================================
-	-- Luraph14: AzureVM template mode 14 with IR pre-transforms
+	-- Azure14: AzureVM template mode 14 with IR pre-transforms
 	-- =====================================================================
-	["Luraph14"] = {
+	["Azure14"] = {
 		LuaVersion = "Lua51",
 		VarNamePrefix = "",
 		NameGenerator = "MangledShuffled",
@@ -128,9 +128,9 @@ local presets = {
 	},
 
 	-- =====================================================================
-	-- Luraph15: AzureVM template mode 15 with IR pre-transforms
+	-- Azure15: AzureVM template mode 15 with IR pre-transforms
 	-- =====================================================================
-	["Luraph15"] = {
+	["Azure15"] = {
 		LuaVersion = "Lua51",
 		VarNamePrefix = "",
 		NameGenerator = "MangledShuffled",
@@ -283,9 +283,9 @@ local presets = {
 	},
 
 	-- =====================================================================
-	-- Luraph15_Ultra: Pure VM Architecture (zero IR pre-transform passes).
+	-- AzureUltra: Pure VM Architecture (zero IR pre-transform passes).
 	-- =====================================================================
-	["Luraph15_Ultra"] = {
+	["AzureUltra"] = {
 		LuaVersion = "LuaU",
 		VarNamePrefix = "",
 		NameGenerator = "MangledShuffled",
@@ -309,9 +309,9 @@ local presets = {
 	},
 
 	-- =====================================================================
-	-- Luraph15_2: Full IR passes + Macro Fusion + Keyed SPN + Anti-Tamper.
+	-- Azure15_2: Full IR passes + Macro Fusion + Keyed SPN + Anti-Tamper.
 	-- =====================================================================
-	["Luraph15_2"] = {
+	["Azure15_2"] = {
 		LuaVersion = "Lua51",
 		VarNamePrefix = "",
 		NameGenerator = "MangledShuffled",
@@ -339,8 +339,8 @@ local presets = {
 }
 
 -- Standard and compatibility aliases
-presets["PureVM"] = presets["Luraph15_Ultra"]
-presets["pure"] = presets["Luraph15_Ultra"]
+presets["PureVM"] = presets["AzureUltra"]
+presets["pure"] = presets["AzureUltra"]
 presets["Clean"] = presets["Minify"]
 presets["Lite"] = presets["Minify"]
 presets["Basic"] = presets["Weak"]
@@ -348,11 +348,12 @@ presets["Life"] = presets["Weak"]
 presets["Standard"] = presets["Medium"]
 presets["Solid"] = presets["Strong"]
 presets["Shield"] = presets["Strong"]
-presets["Classic"] = presets["Luraph"]
-presets["Stealth"] = presets["Luraph14"]
-presets["v15"] = presets["Luraph15"]
-presets["v15.2"] = presets["Luraph15_2"]
-presets["v15_2"] = presets["Luraph15_2"]
+presets["Classic"] = presets["AzureCore"]
+presets["Default"] = presets["AzureCore"]
+presets["Stealth"] = presets["Azure14"]
+presets["v15"] = presets["Azure15"]
+presets["v15.2"] = presets["Azure15_2"]
+presets["v15_2"] = presets["Azure15_2"]
 presets["Hardcore"] = presets["AzureGod15"]
 presets["Armor"] = presets["AzureGod15"]
 presets["AzureGod15_2"] = presets["AzureGodUltra"]

@@ -42,7 +42,7 @@ end
 
 local function build_safe_header(header_text, compact)
     if not header_text or header_text == "" then
-        header_text = "This file was protected using Azure VM v7.0.0 [Protected]"
+        header_text = "This file was protected using Azure VM v7.2.0 [Protected]"
     end
     local safe_hdr = header_text:gsub("[\r\n]+", " ")
     if compact then
@@ -174,20 +174,13 @@ function Generator.emit(encoded_data, options)
 
 
     local used_names = { _G = true, _ENV = true }
-    local alpha_first = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ_"
-    local alpha_rest  = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_"
+    local id_prefixes = { "a", "v", "s" }
     local function rand_ident()
         while true do
-            local len = prng:range(5, 9)
-            local p = {}
-            local c1 = prng:range(1, #alpha_first)
-            p[1] = alpha_first:sub(c1, c1)
-            for j = 2, len do
-                local cj = prng:range(1, #alpha_rest)
-                p[j] = alpha_rest:sub(cj, cj)
-            end
-            local id = table.concat(p)
-            if not used_names[id] and id ~= "and" and id ~= "end" and id ~= "for" and id ~= "not" and id ~= "nil" and id ~= "local" and id ~= "while" and id ~= "until" and id ~= "break" and id ~= "false" and id ~= "then" and id ~= "else" and id ~= "elseif" and id ~= "return" and id ~= "function" and id ~= "repeat" then
+            local pfx = id_prefixes[prng:range(1, 3)]
+            local num = prng:range(10, 999999)
+            local id = pfx .. tostring(num)
+            if not used_names[id] then
                 used_names[id] = true
                 return id
             end
@@ -271,13 +264,44 @@ function Generator.emit(encoded_data, options)
         chunk_assigns[ci] = string.format("local %s=%s%s%s", chunk_vars[ci], l_open, b_chunks[ci], l_close)
     end
     prng:shuffle(chunk_assigns)
-    local chunk_init = table.concat(chunk_assigns, "\n") .. string.format("\nlocal %s=table.concat({%s,%s,%s,%s})", blob_v, chunk_vars[1], chunk_vars[2], chunk_vars[3], chunk_vars[4])
+
+    -- Split Base85 alphabet into 4 shuffled fragments
+    local a85 = encoded_data.a85_alpha
+    local alp_parts = {
+        a85:sub(1, 21),
+        a85:sub(22, 42),
+        a85:sub(43, 63),
+        a85:sub(64, 85),
+    }
+    local alp_vars = { ng(), ng(), ng(), ng() }
+    local alp_assigns = {}
+    for ai = 1, 4 do
+        alp_assigns[ai] = string.format("local %s=%s%s%s", alp_vars[ai], l_open, alp_parts[ai], l_close)
+    end
+    prng:shuffle(alp_assigns)
+
+    -- Shuffled numeric constant bank for decoder/dispatch (hides 256, 512, 65536, 16777216)
+    local kc_v = ng()
+    local kc_vals = { 256, 512, 65536, 16777216 }
+    local kc_perm = { 1, 2, 3, 4 }
+    prng:shuffle(kc_perm)
+    local kc_exprs = {}
+    local kc_idx = {}
+    for pos = 1, 4 do
+        local orig_i = kc_perm[pos]
+        kc_exprs[pos] = obf_num(kc_vals[orig_i], prng)
+        kc_idx[kc_vals[orig_i]] = string.format("%s[%d]", kc_v, pos)
+    end
+    local kc_init = string.format("local %s={%s}", kc_v, table.concat(kc_exprs, ","))
+
+    local chunk_init = table.concat(chunk_assigns, "\n") .. string.format("\nlocal %s=table.concat({%s,%s,%s,%s})", blob_v, chunk_vars[1], chunk_vars[2], chunk_vars[3], chunk_vars[4]) .. "\n" .. table.concat(alp_assigns, "\n")
+    local alp_concat_expr = string.format("table.concat({%s,%s,%s,%s})", alp_vars[1], alp_vars[2], alp_vars[3], alp_vars[4])
 
     local decoder_code = string.format([===[
 local %s={}
 for @@M_di@@=0,255 do %s[@@M_di@@]=string.char(@@M_di@@) end
 %s
-local %s=%s%s%s
+local %s=%s
 local %s={}
 for @@M_di@@=1,85 do %s[string.byte(%s,@@M_di@@)]=@@M_di@@-1 end
 local function @@M_b85d@@(@@M_bs@@)
@@ -286,9 +310,9 @@ local function @@M_b85d@@(@@M_bs@@)
  local @@M_bl@@=#@@M_bs@@
  for @@M_di@@=1,@@M_bl@@,5 do
   local @@M_dv@@=(%s[string.byte(@@M_bs@@,@@M_di@@)]*%s)+(%s[string.byte(@@M_bs@@,@@M_di@@+1)]*%s)+(%s[string.byte(@@M_bs@@,@@M_di@@+2)]*%s)+(%s[string.byte(@@M_bs@@,@@M_di@@+3)]*%s)+%s[string.byte(@@M_bs@@,@@M_di@@+4)]
-  local @@M_db4@@=@@M_dv@@%%256 @@M_dv@@=math.floor(@@M_dv@@/256)
-  local @@M_db3@@=@@M_dv@@%%256 @@M_dv@@=math.floor(@@M_dv@@/256)
-  local @@M_db2@@=@@M_dv@@%%256 local @@M_db1@@=math.floor(@@M_dv@@/256)
+  local @@M_db4@@=@@M_dv@@%%%s @@M_dv@@=math.floor(@@M_dv@@/%s)
+  local @@M_db3@@=@@M_dv@@%%%s @@M_dv@@=math.floor(@@M_dv@@/%s)
+  local @@M_db2@@=@@M_dv@@%%%s local @@M_db1@@=math.floor(@@M_dv@@/%s)
   @@M_bt@@[@@M_oi@@]=%s[@@M_db1@@] @@M_bt@@[@@M_oi@@+1]=%s[@@M_db2@@] @@M_bt@@[@@M_oi@@+2]=%s[@@M_db3@@] @@M_bt@@[@@M_oi@@+3]=%s[@@M_db4@@]
   @@M_oi@@=@@M_oi@@+4
  end
@@ -323,25 +347,26 @@ for @@M_di@@=1,#%s do
  %s=(%s+string.byte(%s,@@M_di@@))%%%s
  %s=(%s+%s)%%%s
 end
-local %s=%s*65536+%s-%s
+local %s=%s*%s+%s-%s
 if %s~=0 then error(%s,0) end
 local @@M_d1@@,@@M_d2@@,@@M_d3@@,@@M_d4@@=string.byte(%s,1,4)
-local @@M_doff@@=@@M_d1@@+@@M_d2@@*256+@@M_d3@@*65536+@@M_d4@@*16777216
+local @@M_doff@@=@@M_d1@@+@@M_d2@@*%s+@@M_d3@@*%s+@@M_d4@@*%s
 local @@M_dn1@@,@@M_dn2@@,@@M_dn3@@,@@M_dn4@@=string.byte(%s,@@M_doff@@,@@M_doff@@+3)
-local @@M_dnp@@=@@M_dn1@@+@@M_dn2@@*256+@@M_dn3@@*65536+@@M_dn4@@*16777216
+local @@M_dnp@@=@@M_dn1@@+@@M_dn2@@*%s+@@M_dn3@@*%s+@@M_dn4@@*%s
 local %s={}
 local @@M_dpos@@=@@M_doff@@+4
 for @@M_di@@=1,@@M_dnp@@ do
  local @@M_do1@@,@@M_do2@@,@@M_do3@@,@@M_do4@@=string.byte(%s,@@M_dpos@@,@@M_dpos@@+3)
- %s[@@M_di@@]=@@M_do1@@+@@M_do2@@*256+@@M_do3@@*65536+@@M_do4@@*16777216
+ %s[@@M_di@@]=@@M_do1@@+@@M_do2@@*%s+@@M_do3@@*%s+@@M_do4@@*%s
  @@M_dpos@@=@@M_dpos@@+4
 end
 ]===],
         vtab_v, vtab_v,
         chunk_init,
-        alp_v, l_open, encoded_data.a85_alpha, l_close,
+        alp_v, alp_concat_expr,
         b85m_v, b85m_v, alp_v,
         b85m_v, obf_num(52200625, prng), b85m_v, obf_num(614125, prng), b85m_v, obf_num(7225, prng), b85m_v, obf_num(85, prng), b85m_v,
+        kc_idx[256], kc_idx[256], kc_idx[256], kc_idx[256], kc_idx[256], kc_idx[256],
         vtab_v, vtab_v, vtab_v, vtab_v,
         l_open, sb_blob, l_close,
         isb_v, spn1_v, spn2_v,
@@ -359,9 +384,11 @@ end
         chka_v, chkb_v, bin_v,
         chka_v, chka_v, bin_v, obf_num(65521, prng),
         chkb_v, chkb_v, chka_v, obf_num(65521, prng),
-        adiff_v, chkb_v, chka_v, obf_num(encoded_data.checksum, prng),
+        adiff_v, chkb_v, kc_idx[65536], chka_v, obf_num(encoded_data.checksum, prng),
         adiff_v, err_payload,
-        bin_v, bin_v, pto_v, bin_v, pto_v
+        bin_v, kc_idx[256], kc_idx[65536], kc_idx[16777216],
+        bin_v, kc_idx[256], kc_idx[65536], kc_idx[16777216],
+        pto_v, bin_v, pto_v, kc_idx[256], kc_idx[65536], kc_idx[16777216]
     )
 
     local wrapped_boot = Runtime.wrap(decoder_code, { bin_v, pto_v, vtab_v, isb_v, spn1_v, spn2_v, adiff_v }, options, ng, nil, poison_v)
@@ -632,8 +659,8 @@ local @@M_exec@@=setmetatable({},{__call=function(@@M_self@@,@@M_pid@@,@@M_inher
   local @@M_ew1@@=@@M_ru48@@(@@M_ioff@@)
   local @@M_ew2@@=@@M_ru48@@(@@M_ioff@@+6)
   local @@M_KM@@={%s,%s,%s,%s}
-  local @@M_k1@@=((@@M_ek@@%%65536)*%s+%s*%s+(%s+%s)*131071)%%@@M_KM@@[1]
-  local @@M_k2@@=((@@M_ek@@%%65536)*%s+%s*%s+(@@M_ew1@@%%65536)*%s+(%s+%s)*65537)%%@@M_KM@@[2]
+  local @@M_k1@@=((@@M_ek@@%%%s)*%s+%s*%s+(%s+%s)*%s)%%@@M_KM@@[1]
+  local @@M_k2@@=((@@M_ek@@%%%s)*%s+%s*%s+(@@M_ew1@@%%%s)*%s+(%s+%s)*%s)%%@@M_KM@@[2]
   %s=%s+1
   local @@M_w1@@=(@@M_ew1@@-@@M_k1@@)%%@@M_KM@@[1]
   if @@M_w1@@<0 then @@M_w1@@=@@M_w1@@+@@M_KM@@[1] end
@@ -641,12 +668,12 @@ local @@M_exec@@=setmetatable({},{__call=function(@@M_self@@,@@M_pid@@,@@M_inher
   if @@M_w2@@<0 then @@M_w2@@=@@M_w2@@+@@M_KM@@[2] end
   %s
   local @@M_bxs@@=@@M_w2@@%%@@M_KM@@[3] @@M_w2@@=@@M_FLR@@(@@M_w2@@/@@M_KM@@[3])
-  %s=@@M_w2@@%%512 @@M_w2@@=@@M_FLR@@(@@M_w2@@/512)
-  %s=@@M_w2@@%%512
+  %s=@@M_w2@@%%%s @@M_w2@@=@@M_FLR@@(@@M_w2@@/%s)
+  %s=@@M_w2@@%%%s
   %s=@@M_bxs@@
   %s=@@M_bxs@@-@@M_KM@@[4]
-  local @@M_sp1@@=@@M_ss1@@[(@@M_op@@+%s)%%256]
-  local @@M_sv@@=(@@M_ss2@@[(@@M_sp1@@*%s+%s)%%256]+%s+%s)%%256
+  local @@M_sp1@@=@@M_ss1@@[(@@M_op@@+%s)%%%s]
+  local @@M_sv@@=(@@M_ss2@@[(@@M_sp1@@*%s+%s)%%%s]+%s+%s)%%%s
   local @@M_h@@=((@@M_sv@@%%2)==0) and @@M_dtbl0@@[@@M_sv@@] or @@M_dtbl1@@[@@M_sv@@]
   if @@M_h@@ then
    local @@M_rf@@,@@M_rv@@=@@M_h@@()
@@ -672,16 +699,16 @@ return @@M_make_closure@@(%d,{})(...)
         dispatch_table_init,
         S_MAP["@@M_pc@@"], S_MAP["@@M_pc@@"],
         obf_num(2199023255552, prng), obf_num(274877906944, prng), obf_num(1048576, prng), obf_num(131072, prng),
-        k1_c1, S_MAP["@@M_pc@@"], k1_c2, poison_v, adiff_v,
-        k2_c1, S_MAP["@@M_pc@@"], k2_c2, w_mix_expr, poison_v, adiff_v,
+        kc_idx[65536], k1_c1, S_MAP["@@M_pc@@"], k1_c2, poison_v, adiff_v, obf_num(131071, prng),
+        kc_idx[65536], k2_c1, S_MAP["@@M_pc@@"], k2_c2, kc_idx[65536], w_mix_expr, poison_v, adiff_v, obf_num(65537, prng),
         S_MAP["@@M_pc@@"], S_MAP["@@M_pc@@"],
         w1_decode_code,
-        S_MAP["@@M_cb@@"], S_MAP["@@M_cc@@"], S_MAP["@@M_bx@@"], S_MAP["@@M_sbx@@"],
-        spn_rk1_expr, spn_m1_expr, spn_rk2_expr, spn_rk3_expr, poison_v,
+        S_MAP["@@M_cb@@"], kc_idx[512], kc_idx[512], S_MAP["@@M_cc@@"], kc_idx[512], S_MAP["@@M_bx@@"], S_MAP["@@M_sbx@@"],
+        spn_rk1_expr, kc_idx[256], spn_m1_expr, spn_rk2_expr, kc_idx[256], spn_rk3_expr, poison_v, kc_idx[256],
         encoded_data.root_id
     )
 
-    local full_body = wrapped_boot .. "\n" .. vm_body
+    local full_body = kc_init .. "\n" .. wrapped_boot .. "\n" .. vm_body
     full_body = full_body:gsub("@@(M_[A-Za-z0-9_]+)@@", function(k)
         local v = mangle_map[k]
         if not v then

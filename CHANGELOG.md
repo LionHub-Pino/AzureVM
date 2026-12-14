@@ -1,5 +1,16 @@
 # Changelog
 
+## [7.2.0] - 2026-12-14
+
+### Changed
+- **Luraph-Style `a/v/s` + Random-Number Identifier Mangling (`src/azurevm/vm/generator.lua`, `retry_wrapper.lua`):**
+  - Replaced mixed alphanumeric identifier generation with stripped-decompiler style identifiers (`a<num>`, `v<num>`, `s<num>`) across the entire emitted runtime, SafeRetryWrapper, decoder, state table, and all 194 isolated handler closures.
+- **Alphabet Fragmentation & Shuffled Constant Bank (`src/azurevm/vm/generator.lua`):**
+  - Split the 85-character Base85 alphabet into 4 shuffled string fragments (`table.concat(...)`).
+  - Packed key powers-of-two constants (`256`, `512`, `65536`, `16777216`) into a per-build shuffled constant bank `KC` using arithmetic decomposition (`obf_num`), hiding literal constants in both the decoder and hot dispatch loop.
+- **Pure Azure Preset Naming (`src/presets.lua`, `azure_obf.lua`, `src/cli.lua`, `README.md`, `tests/`):**
+  - Removed all `Luraph*` preset names and replaced them with `AzureCore` (default), `Azure14`, `Azure15`, `Azure15_2`, and `AzureUltra` across presets, CLI help, docs, and test suites.
+
 ## [7.1.0] - 2026-12-14
 
 ### Added

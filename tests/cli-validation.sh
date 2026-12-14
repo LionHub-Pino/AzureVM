@@ -28,8 +28,8 @@ lua5.1 "$repo/azure_obf.lua" "$tmp/input.lua" --seed 12345 -o "$tmp/a.lua" >"$tm
 lua5.1 "$repo/azure_obf.lua" "$tmp/input.lua" --seed 12345 -o "$tmp/b.lua" >>"$tmp/log" 2>&1
 cmp "$tmp/a.lua" "$tmp/b.lua"
 test "$(lua5.1 "$tmp/a.lua")" = 'cli fixture'
-lua5.1 "$repo/azure_obf.lua" "$tmp/input.lua" --preset Luraph14 --seed 12345 -o "$tmp/c.lua" >>"$tmp/log" 2>&1
-lua5.1 "$repo/azure_obf.lua" "$tmp/input.lua" --preset Luraph14 --seed 12345 -o "$tmp/d.lua" >>"$tmp/log" 2>&1
+lua5.1 "$repo/azure_obf.lua" "$tmp/input.lua" --preset Azure14 --seed 12345 -o "$tmp/c.lua" >>"$tmp/log" 2>&1
+lua5.1 "$repo/azure_obf.lua" "$tmp/input.lua" --preset Azure14 --seed 12345 -o "$tmp/d.lua" >>"$tmp/log" 2>&1
 cmp "$tmp/c.lua" "$tmp/d.lua"
 test "$(lua5.1 "$tmp/c.lua")" = 'cli fixture'
 printf 'CLI validation: ok\n'

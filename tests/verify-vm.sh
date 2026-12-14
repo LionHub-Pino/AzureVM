@@ -4,7 +4,7 @@ set -uo pipefail
 repo="$(cd "$(dirname "$0")/.." && pwd)"
 tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT
-preset="${1:-Luraph}"
+preset="${1:-AzureCore}"
 timeout="${VM_TEST_TIMEOUT:-30s}"
 extra_args=()
 compact=0

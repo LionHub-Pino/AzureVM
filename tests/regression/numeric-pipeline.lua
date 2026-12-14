@@ -22,7 +22,7 @@ local function capture(code)
 end
 local expected = capture(source)
 local checks = 0
-for _, preset in ipairs({"Luraph", "Luraph14", "Luraph15", "AzureGod", "AzureGod15", "AzureGodUltra"}) do
+for _, preset in ipairs({"AzureCore", "Azure14", "Azure15", "AzureGod", "AzureGod15", "AzureGodUltra"}) do
     for _, seed in ipairs({1, 12345, 67890}) do
         local pipeline = Pipeline:fromConfig(presets[preset])
         pipeline.Seed, pipeline.seed = seed, seed

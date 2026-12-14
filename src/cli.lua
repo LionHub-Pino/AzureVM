@@ -34,7 +34,7 @@ local function print_help()
 	print("  (Recommended entrypoint: lua5.1 azure_obf.lua <input.lua> [options])")
 	print("")
 	print("Options:")
-	print("  --preset, --p <name>   Use preset (default: Luraph)")
+	print("  --preset, --p <name>   Use preset (default: AzureCore)")
 	print("  --out, --o <file>      Set output path")
 	print("  --seed <number>        Integer 1..2147483647 for deterministic builds")
 	print("  --header <text>        Custom line-1 comment header")
@@ -166,7 +166,7 @@ local function run_cli()
 	end
 
 	if not config then
-		config = clone_table(Presets.Luraph)
+		config = clone_table(Presets.AzureCore)
 	end
 
 	config.LuaVersion = luaVersion or config.LuaVersion

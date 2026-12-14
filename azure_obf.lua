@@ -1,11 +1,11 @@
 #!/usr/bin/env lua
 --[[
-    AzureVM v6.0.0 (AzureObf) - Pure-Lua Clean-Room VM Obfuscator
+    AzureVM v7.2.0 (AzureObf) - Pure-Lua Clean-Room VM Obfuscator
     Zero Prometheus runtime dependency; zero loadstring compilation.
     AST pipeline design inspired by Prometheus (by levno-710).
 ]]
 
-local VERSION = "v7.0.0"
+local VERSION = "v7.2.0"
 
 local function script_path()
     local str = debug.getinfo(1, "S").source:sub(2)
@@ -37,12 +37,12 @@ local function print_help()
     print("")
     print("Options:")
     print("  -o, --out <file>       Output destination (default: <input>_protected.lua)")
-    print("  --preset <name>        Protection profile (default: Luraph):")
-    print("                           Luraph         : Baseline AzureVM mode 14 (alias: Classic)")
-    print("                           Luraph14       : IR string/MBA transforms + mode 14 (alias: Stealth)")
-    print("                           Luraph15       : IR string/MBA transforms + mode 15 (alias: v15)")
-    print("                           Luraph15_2     : Full IR passes + Keyed SPN + Macro Fusion + Anti-Tamper")
-    print("                           Luraph15_Ultra : Pure VM mode 15 + SPN + Fusion + Retry (alias: PureVM, pure)")
+    print("  --preset <name>        Protection profile (default: AzureCore):")
+    print("                           AzureCore      : Baseline AzureVM mode 14 (alias: Classic, Default)")
+    print("                           Azure14        : IR string/MBA transforms + mode 14 (alias: Stealth)")
+    print("                           Azure15        : IR string/MBA transforms + mode 15 (alias: v15)")
+    print("                           Azure15_2      : Full IR passes + Keyed SPN + Macro Fusion + Anti-Tamper")
+    print("                           AzureUltra     : Pure VM mode 15 + SPN + Fusion + Retry (alias: PureVM, pure)")
     print("                           AzureGod       : IR transforms + 1.5x decoys, mode 14 (alias: Khoidieu)")
     print("                           AzureGod15     : IR transforms + 1.5x decoys, mode 15 (alias: Biendieu, Hardcore)")
     print("                           AzureGodUltra  : Deep CFF + MBA + Opaque + SPN + Retry (alias: Dudieu, Immortal)")
@@ -55,7 +55,7 @@ local function print_help()
     print("                           Strong         : Full IR transforms + mode 15 + Anti-Tamper (alias: Solid, Shield)")
     print("                           Vmify          : Pure VM virtualization, zero IR passes")
     print("                           Minify         : Minimal VM wrapper (alias: Clean, Lite)")
-    print("  --header <text>        Custom comment header (default: AzureVM v6.0.0 header)")
+    print("  --header <text>        Custom comment header (default: AzureVM v7.2.0 header)")
     print("  --compact              Emit a single physical line, including header")
     print("  --retry-count <N>      Payload retries 0..100; also --retry-count=N (Ultra: 3)")
     print("  --seed <number>        Integer 1..2147483647 for deterministic compilation")
@@ -64,8 +64,8 @@ local function print_help()
     print("")
     print("Examples:")
     print("  lua5.1 azure_obf.lua main.lua -o main_obf.lua")
-    print("  lua5.1 azure_obf.lua script.lua --preset Luraph -o out.lua")
-    print("  lua5.1 azure_obf.lua script.lua --preset Luraph15_Ultra --compact -o out.lua")
+    print("  lua5.1 azure_obf.lua script.lua --preset AzureCore -o out.lua")
+    print("  lua5.1 azure_obf.lua script.lua --preset AzureUltra --compact -o out.lua")
     print("  lua5.1 azure_obf.lua game.lua --preset AzureGodUltra --seed 99999 -o out.lua")
 end
 
@@ -88,7 +88,7 @@ end
 
 local input_file = nil
 local output_file = nil
-local preset = "Luraph"
+local preset = "AzureCore"
 local seed = nil
 local header_text = nil
 local compact = false

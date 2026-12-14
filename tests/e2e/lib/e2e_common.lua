@@ -157,12 +157,12 @@ end
 
 function M.build_cache_key(source, opts)
     opts = opts or {}
-    local preset = tostring(opts.preset or "Luraph"):gsub("[^%w_]", "_")
+    local preset = tostring(opts.preset or "AzureCore"):gsub("[^%w_]", "_")
     local seed = tostring(opts.seed or 12345):gsub("[^%w_]", "_")
     local compact = opts.compact and "1" or "0"
     local retry = tostring(opts.retry_count or "def"):gsub("[^%w_]", "_")
     local parts = {
-        tostring(opts.preset or "Luraph"),
+        tostring(opts.preset or "AzureCore"),
         tostring(opts.seed or 12345),
         compact,
         tostring(opts.header or ""),

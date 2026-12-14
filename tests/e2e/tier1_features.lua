@@ -1,5 +1,5 @@
 -- Tier 1: Isolated Feature Coverage (>= 40 cases, >= 5 per FA1..FA8)
--- Tests AzureGodUltra, Hardened, and Luraph15_2 (--compact and default)
+-- Tests AzureGodUltra, Hardened, and Azure15_2 (--compact and default)
 -- across lua5.1 and luajit with 100% clean-environment parity.
 
 local script_path = debug.getinfo(1, "S").source:sub(2)
@@ -48,7 +48,7 @@ suite:test("T1_FA1_varargs_select_and_nil_holes", "FA1", function()
         end
         return collect("x", nil, false, 42, nil)
     ]]
-    E2E.assert_parity(src, { preset = "Luraph15_2", compact = true, seed = 102 })
+    E2E.assert_parity(src, { preset = "Azure15_2", compact = true, seed = 102 })
 end)
 
 suite:test("T1_FA1_multi_return_forwarding", "FA1", function()
@@ -105,7 +105,7 @@ suite:test("T1_FA1_setlist_over_50", "FA1", function()
     end
     parts[#parts + 1] = "}; local s = 0; for i = 1, #t do s = s + t[i] end; return #t, t[1], t[50], t[51], t[75], s"
     local src = table.concat(parts, " ")
-    E2E.assert_parity(src, { preset = "Luraph15_2", compact = false, seed = 105 })
+    E2E.assert_parity(src, { preset = "Azure15_2", compact = false, seed = 105 })
 end)
 
 suite:test("T1_FA1_tailcall_and_numeric_for", "FA1", function()
@@ -157,7 +157,7 @@ suite:test("T1_FA2_numbers_and_float_precision", "FA2", function()
         local f = (2 ^ 20) - 17
         return a, b, c, d, e, f, (d + e) == 0.1875
     ]]
-    E2E.assert_parity(src, { preset = "Luraph15_2", compact = true, seed = 202 })
+    E2E.assert_parity(src, { preset = "Azure15_2", compact = true, seed = 202 })
 end)
 
 suite:test("T1_FA2_strings_escapes_and_long", "FA2", function()
@@ -198,7 +198,7 @@ suite:test("T1_FA2_mixed_table_keys_and_length", "FA2", function()
         end
         return #t, sum_arr, key_count, t.alpha, t.beta, t[9]
     ]]
-    E2E.assert_parity(src, { preset = "Luraph15_2", compact = true, seed = 205 })
+    E2E.assert_parity(src, { preset = "Azure15_2", compact = true, seed = 205 })
 end)
 
 suite:test("T1_FA2_logical_short_circuit_eval", "FA2", function()
@@ -262,7 +262,7 @@ suite:test("T1_FA3_metamethods_arith_cmp_tostring", "FA3", function()
         local r = (V(5) + V(3)) * V(2) - (-V(4))
         return tostring(r), V(3) == V(3), V(2) < V(3), V(3) <= V(3), V(1) .. V(2)
     ]]
-    E2E.assert_parity(src, { preset = "Luraph15_2", compact = true, seed = 302 })
+    E2E.assert_parity(src, { preset = "Azure15_2", compact = true, seed = 302 })
 end)
 
 suite:test("T1_FA3_coroutine_yield_resume_multi", "FA3", function()
@@ -303,7 +303,7 @@ suite:test("T1_FA3_pcall_xpcall_error_capture", "FA3", function()
         )
         return ok1, err1, ok2, v1, v2, ok3, err3
     ]]
-    E2E.assert_parity(src, { preset = "Luraph15_2", compact = true, seed = 305 })
+    E2E.assert_parity(src, { preset = "Azure15_2", compact = true, seed = 305 })
     E2E.assert_parity(src, { preset = "AzureGodUltra", compact = true, retry_count = 0, seed = 305 })
 end)
 
@@ -323,15 +323,15 @@ suite:test("T1_FA4_preset_Hardened_compact", "FA4", function()
         E2E.pack(64, "hardened"))
 end)
 
-suite:test("T1_FA4_preset_Luraph15_2_compact", "FA4", function()
+suite:test("T1_FA4_preset_Azure15_2_compact", "FA4", function()
     local src = [[ return 9 * 9, "v152" ]]
-    E2E.assert_compile_and_match(src, { preset = "Luraph15_2", compact = true, seed = 403 },
+    E2E.assert_compile_and_match(src, { preset = "Azure15_2", compact = true, seed = 403 },
         E2E.pack(81, "v152"))
 end)
 
 suite:test("T1_FA4_default_non_compact_and_header", "FA4", function()
     local src = [[ return "hdr_ok" ]]
-    for _, preset in ipairs({ "AzureGodUltra", "Luraph15_2" }) do
+    for _, preset in ipairs({ "AzureGodUltra", "Azure15_2" }) do
         local out = E2E.compile(src, {
             preset = preset,
             compact = false,
@@ -359,13 +359,13 @@ end)
 suite:test("T1_FA4_retry_count_cli_flag", "FA4", function()
     local src = [[ return "retry_flag_ok", 10 ]]
     local out_eq = E2E.compile_cli_raw(src, {
-        preset = "Luraph15_2",
+        preset = "Azure15_2",
         seed = 406,
         compact = true,
         retry_count = 2,
         retry_equals = true,
     })
-    assert(out_eq.ok, "Failed --retry-count=2 on Luraph15_2: " .. out_eq.log)
+    assert(out_eq.ok, "Failed --retry-count=2 on Azure15_2: " .. out_eq.log)
     local run1 = E2E.run_code(out_eq.output)
     assert(run1.ok and run1.results[1] == "retry_flag_ok" and run1.results[2] == 10)
 
@@ -417,7 +417,7 @@ suite:test("T1_FA5_luau_binary_and_underscores", "FA5", function()
         local hex = 0x1F_2A
         return b, dec, hex
     ]]
-    E2E.assert_compile_and_match(src, { preset = "Luraph15_2", compact = true, seed = 503, ext = ".luau" },
+    E2E.assert_compile_and_match(src, { preset = "Azure15_2", compact = true, seed = 503, ext = ".luau" },
         E2E.pack(42, 1000000, 0x1F2A))
 end)
 
@@ -457,7 +457,7 @@ end)
 
 suite:test("T1_FA6_narrow_sandbox_no_debug_dump_load", "FA6", function()
     local src = [[ return "narrow_ok", 123 ]]
-    for _, preset in ipairs({ "AzureGodUltra", "Hardened", "Luraph15_2" }) do
+    for _, preset in ipairs({ "AzureGodUltra", "Hardened", "Azure15_2" }) do
         local env = E2E.make_narrow_sandbox()
         E2E.assert_compile_and_match(src, {
             preset = preset, compact = true, seed = 601, env = env,
@@ -467,7 +467,7 @@ end)
 
 suite:test("T1_FA6_xpcall_false_fallback", "FA6", function()
     local src = [[ return nil, false, 7, "xp_fallback" ]]
-    for _, preset in ipairs({ "AzureGodUltra", "Luraph15_2" }) do
+    for _, preset in ipairs({ "AzureGodUltra", "Azure15_2" }) do
         local env = E2E.make_clean_env({ xpcall = false })
         E2E.assert_compile_and_match(src, {
             preset = preset, compact = true, seed = 602, env = env,
@@ -479,13 +479,13 @@ suite:test("T1_FA6_xpcall_pcall_false_coro_fallback", "FA6", function()
     local src = [[ return nil, false, 19, "coro_fallback" ]]
     local env = E2E.make_clean_env({ xpcall = false, pcall = false })
     E2E.assert_compile_and_match(src, {
-        preset = "Luraph15_2", compact = true, seed = 603, env = env,
+        preset = "Azure15_2", compact = true, seed = 603, env = env,
     }, E2E.pack(nil, false, 19, "coro_fallback"))
 end)
 
 suite:test("T1_FA6_benign_host_count_hook", "FA6", function()
     local src = [[ local s = 0; for i = 1, 50 do s = s + i end; return s ]]
-    for _, preset in ipairs({ "AzureGodUltra", "Hardened", "Luraph15_2" }) do
+    for _, preset in ipairs({ "AzureGodUltra", "Hardened", "Azure15_2" }) do
         local out = E2E.compile(src, { preset = preset, compact = true, seed = 604 })
         local old_h, old_m, old_c = debug.gethook()
         local calls = 0
@@ -506,7 +506,7 @@ end)
 suite:test("T1_FA6_neutral_filenames", "FA6", function()
     local src = [[ local t = 0; for i = 1, 40 do t = t + i end; return t ]]
     local names = { "@ordinary.lua", "@hook_config.lua", "@dump_report.lua", "@profiler_config.lua", "@extractor_example.lua" }
-    for _, preset in ipairs({ "AzureGodUltra", "Luraph15_2" }) do
+    for _, preset in ipairs({ "AzureGodUltra", "Azure15_2" }) do
         local out = E2E.compile(src, { preset = preset, compact = true, seed = 605 })
         for _, cname in ipairs(names) do
             local run = E2E.run_code(out, { chunkname = cname })
@@ -523,7 +523,7 @@ suite:test("T1_FA6_short_clean_scripts_under_15_instr", "FA6", function()
         { src = "return false", exp = E2E.pack(false) },
         { src = "return ...", args = E2E.pack(10, nil, "z"), exp = E2E.pack(10, nil, "z") },
     }
-    for _, preset in ipairs({ "AzureGodUltra", "Hardened", "Luraph15_2" }) do
+    for _, preset in ipairs({ "AzureGodUltra", "Hardened", "Azure15_2" }) do
         for _, c in ipairs(cases) do
             E2E.assert_compile_and_match(c.src, {
                 preset = preset, compact = true, seed = 606, args = c.args,
@@ -607,7 +607,7 @@ end)
 suite:test("T1_FA8_source_string_not_verbatim", "FA8", function()
     local secret = "TIER1_UNIQUE_SECRET_MARKER_X91"
     local src = 'return "' .. secret .. '"'
-    for _, preset in ipairs({ "AzureGodUltra", "Luraph15_2" }) do
+    for _, preset in ipairs({ "AzureGodUltra", "Azure15_2" }) do
         local out = E2E.compile(src, { preset = preset, compact = true, seed = 801 })
         assert(not out:find(secret, 1, true), preset .. " leaked source string verbatim")
         local run = E2E.run_code(out)
@@ -617,7 +617,7 @@ end)
 
 suite:test("T1_FA8_compact_header_embedded", "FA8", function()
     local src = [[ return "compact_hdr_val" ]]
-    for _, preset in ipairs({ "AzureGodUltra", "Luraph15_2" }) do
+    for _, preset in ipairs({ "AzureGodUltra", "Azure15_2" }) do
         local out = E2E.compile(src, {
             preset = preset, compact = true, header = "TIER1_HDR_TAG", seed = 802,
         })
@@ -666,8 +666,8 @@ end)
 
 suite:test("T1_FA8_seed_cross_build_distinct", "FA8", function()
     local src = [[ local k = "cross_seed_val"; return k, 99 ]]
-    local out1 = E2E.compile(src, { preset = "Luraph15_2", compact = true, seed = 11111 })
-    local out2 = E2E.compile(src, { preset = "Luraph15_2", compact = true, seed = 22222 })
+    local out1 = E2E.compile(src, { preset = "Azure15_2", compact = true, seed = 11111 })
+    local out2 = E2E.compile(src, { preset = "Azure15_2", compact = true, seed = 22222 })
     assert(out1 ~= out2, "Distinct seeds yielded identical output")
     local r1 = E2E.run_code(out1)
     local r2 = E2E.run_code(out2)

@@ -17,7 +17,7 @@ with tempfile.TemporaryDirectory(prefix='azurevm-retry-cli-') as directory:
         ('AzureGodUltra',['--retry-count=3'],0,b'1\n2\n3\n4\n'),
         ('AzureGodUltra',['--retry-count','2'],1,b'1\n2\n3\n'),
         ('AzureGodUltra',['--retry-count=0'],1,b'1\n'),
-        ('Luraph',['--retry-count=3'],0,b'1\n2\n3\n4\n'),
+        ('AzureCore',['--retry-count=3'],0,b'1\n2\n3\n4\n'),
     ]:
         result=build(preset,flags)
         assert result.returncode==0,result.stderr

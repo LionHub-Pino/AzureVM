@@ -1,5 +1,5 @@
 -- R2 Opaque-Box Hardening & Anti-Dump Evaluator
--- Evaluates --preset AzureGodUltra --compact and --preset Luraph15_2 --compact across:
+-- Evaluates --preset AzureGodUltra --compact and --preset Azure15_2 --compact across:
 --   R2.1: Plaintext source & internal marker leak checks
 --   R2.2: Same-seed determinism, cross-seed structural/payload divergence, duplicate-literal diversity
 --   R2.3: Runtime anti-dump (string.dump, debug.getupvalue, constant harvesting)
@@ -13,7 +13,7 @@ package.path = e2e_dir .. "/lib/?.lua;" .. package.path
 local E2E = require("e2e_common")
 local suite = E2E.new_suite("R2_HardeningEval")
 
-local PRESETS = { "AzureGodUltra", "Luraph15_2" }
+local PRESETS = { "AzureGodUltra", "Azure15_2" }
 
 local R2_FIXTURE = [[
 local r2_secret_local_x9 = "R2_SECRET_STR_ALPHA_9182"
@@ -196,7 +196,7 @@ for _, preset in ipairs(PRESETS) do
             "_LPH_",
             "LPH>",
             "AzureVM",
-            "Luraph",
+            "AzureCore",
             "SafeRetryWrapper",
             "runtime integrity",
             "payload integrity",
@@ -279,7 +279,7 @@ for _, preset in ipairs(PRESETS) do
                 return true
             end
             assert(#dumped <= 1024, string.format("%s dumped %d bytes (>1024B VM engine leak)", label, #dumped))
-            for _, tok in ipairs({ "R2_SECRET_STR_ALPHA_9182", "ins", "ks", "ps", "AzureVM", "Luraph" }) do
+            for _, tok in ipairs({ "R2_SECRET_STR_ALPHA_9182", "ins", "ks", "ps", "AzureVM", "AzureCore" }) do
                 assert(not dumped:find(tok, 1, true), label .. " dumped bytes leaked token: " .. tok)
             end
             local reload_fn = E2E.loadstring(dumped)
