@@ -1,11 +1,11 @@
 #!/usr/bin/env lua
 --[[
-    AzureVM v7.2.0 (AzureObf) - Pure-Lua Clean-Room VM Obfuscator
+    AzureVM v7.3.0 (AzureObf) - Pure-Lua Clean-Room VM Obfuscator
     Zero Prometheus runtime dependency; zero loadstring compilation.
     AST pipeline design inspired by Prometheus (by levno-710).
 ]]
 
-local VERSION = "v7.2.0"
+local VERSION = "v7.3.0"
 
 local function script_path()
     local str = debug.getinfo(1, "S").source:sub(2)

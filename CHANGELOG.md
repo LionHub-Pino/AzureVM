@@ -1,5 +1,18 @@
 # Changelog
 
+## [7.3.0] - 2026-12-14
+
+### Added
+- **Sensitive URL / Webhook / API Protection (`src/azurevm/passes/ir_strings.lua`):**
+  - Automatically detects sensitive strings (Discord webhooks, HTTP/HTTPS/WS/WSS URLs, `pastefy.app/`, `Bearer ` tokens, `x-api-key`, `token=`) and micro-slices them into 2–4 byte fragments concatenated in 6-register batches.
+  - Prunes orphaned original string constants from `proto.constants` so zero intact domain/path/token substrings remain in the encoded constant pool.
+- **Anti-Constant-Cache (`src/azurevm/vm/generator.lua`):**
+  - Short strings and micro-slices (`<= 8` bytes) are decoded on-the-fly without caching plaintext into `cs[kidx+1][5]`.
+- **Anti-HttpSpy Trap (`src/azurevm/vm/runtime.lua`):**
+  - Detects Lua closure hooks on `request`, `http_request`, `syn.request`, and `http.request` via `string.dump` probe and triggers `SilentPoisoning`.
+- **E2E Verification (`tests/e2e/url_cipher_v73_eval.lua`):**
+  - Verified zero domain/webhook/token leakage in both IR constants and static output, plus full runtime parity on `lua5.1` and `luajit`.
+
 ## [7.2.0] - 2026-12-14
 
 ### Changed

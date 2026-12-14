@@ -1,4 +1,4 @@
-# AzureVM v7.2.0 (AzureObf)
+# AzureVM v7.3.0 (AzureObf)
 
 <div align="center">
 
@@ -32,13 +32,13 @@
 > **AzureVM** builds upon the AST pipeline concepts and historical foundation of **[Prometheus Lua Obfuscator](https://github.com/prometheus-lua/Prometheus)** by **levno-710**.
 >
 > - **Prometheus (by levno-710):** Credited as the historical AST pipeline foundation and design inspiration.
-> - **AzureVM v7.2.0 Engine:** Standalone clean-room Pure-Lua implementation under `src/azurevm/` with zero Prometheus runtime dependency and zero `loadstring` requirement.
+> - **AzureVM v7.3.0 Engine:** Standalone clean-room Pure-Lua implementation under `src/azurevm/` with zero Prometheus runtime dependency and zero `loadstring` requirement.
 
 ---
 
 ## Overview
 
-**AzureVM v7.2.0** is a self-contained, clean-room Lua/Luau virtualizer written in Pure Lua. It parses source directly through its own frontend (`src/azurevm/frontend/`), lowers to an internal IR (`src/azurevm/compiler/`), applies optional IR obfuscation passes (`src/azurevm/passes/`), and emits a polymorphic Lua VM runtime (`src/azurevm/vm/`).
+**AzureVM v7.3.0** is a self-contained, clean-room Lua/Luau virtualizer written in Pure Lua. It parses source directly through its own frontend (`src/azurevm/frontend/`), lowers to an internal IR (`src/azurevm/compiler/`), applies optional IR obfuscation passes (`src/azurevm/passes/`), and emits a polymorphic Lua VM runtime (`src/azurevm/vm/`).
 
 Obfuscation raises static and dynamic reverse-engineering effort, though no client-side interpreter can guarantee secrecy against an analyst with full control over the execution environment. 
 
@@ -106,7 +106,7 @@ lua5.1 azure_obf.lua <input.lua> [options]
 ```text
   -o, --out <file>       Output destination (default: <input>_protected.lua)
   --preset <name>        Protection preset (default: AzureCore)
-  --header <text>        Custom comment header (default: AzureVM v7.2.0 header)
+  --header <text>        Custom comment header (default: AzureVM v7.3.0 header)
   --compact              Emit a single physical line, including header
   --retry-count <N>      Payload retries 0..100; also --retry-count=N (Ultra: 3)
   --seed <number>        Integer 1..2147483647 for deterministic compilation
@@ -141,8 +141,8 @@ AzureVM/
 ├── TASKS.md                   # Roadmap & backlog
 ├── LICENSE                    # MIT License (with Prometheus attribution)
 ├── src/
-│   ├── presets.lua            # Active AzureVM v7.2.0 preset definitions
-│   ├── config.lua             # Runtime metadata (AzureVM v7.2.0)
+│   ├── presets.lua            # Active AzureVM v7.3.0 preset definitions
+│   ├── config.lua             # Runtime metadata (AzureVM v7.3.0)
 │   ├── logger.lua             # Formatted logger
 │   ├── colors.lua             # ANSI terminal colors
 │   ├── highlightlua.lua       # Standalone Lua syntax highlighter
@@ -167,4 +167,4 @@ AzureVM/
 Distributed under the **MIT License**.
 
 - **Prometheus Lua Obfuscator:** Historical AST pipeline foundation & inspiration — Copyright (c) [levno-710](https://github.com/prometheus-lua) (MIT License).
-- **AzureVM v7.2.0 Engine:** Copyright (c) 2026 **Azure**.
+- **AzureVM v7.3.0 Engine:** Copyright (c) 2026 **Azure**.

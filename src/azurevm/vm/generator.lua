@@ -42,7 +42,7 @@ end
 
 local function build_safe_header(header_text, compact)
     if not header_text or header_text == "" then
-        header_text = "This file was protected using Azure VM v7.2.0 [Protected]"
+        header_text = "This file was protected using Azure VM v7.3.0 [Protected]"
     end
     local safe_hdr = header_text:gsub("[\r\n]+", " ")
     if compact then
@@ -608,7 +608,8 @@ local @@M_exec@@=setmetatable({},{__call=function(@@M_self@@,@@M_pid@@,@@M_inher
   elseif @@M_kd@@==1 then return @@M_e@@[2]
   elseif @@M_kd@@==2 then if @@M_e@@[3] then return -0.0 end return @@M_e@@[2]
   elseif @@M_kd@@==3 then
-   if not @@M_e@@[5] then
+   local @@M_sv_out@@=@@M_e@@[5]
+   if not @@M_sv_out@@ then
     local @@M_soff@@,@@M_nn@@,@@M_sl@@=@@M_e@@[2],@@M_e@@[3],@@M_e@@[4]
     local @@M_chars@@={}
     for @@M_i@@=1,@@M_sl@@ do
@@ -618,9 +619,10 @@ local @@M_exec@@=setmetatable({},{__call=function(@@M_self@@,@@M_pid@@,@@M_inher
      if @@M_ob@@<0 then @@M_ob@@=@@M_ob@@+256 end
      @@M_chars@@[@@M_i@@]=%s[@@M_ob@@]
     end
-    @@M_e@@[5]=@@M_CAT@@(@@M_chars@@)
+    @@M_sv_out@@=@@M_CAT@@(@@M_chars@@)
+    if @@M_sl@@>8 then @@M_e@@[5]=@@M_sv_out@@ end
    end
-   return @@M_e@@[5]
+   return @@M_sv_out@@
   end
  end
  local @@M_S@@={}

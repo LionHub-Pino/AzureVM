@@ -141,9 +141,9 @@ local function @@CK0@@()
     local @@OK1@@,@@RV1@@=pcall(@@ILC@@,@@S0@@)
     if @@OK1@@ and @@RV1@@==true then @@PS0@@=@@PS0@@+223 end
    end
-   local @@HNS@@={@@EG0@@.hookfunction,@@EG0@@.hookmetamethod,@@EG0@@.replaceclosure,@@EG0@@.setreadonly,@@EG0@@.newcclosure}
+   local @@HNS@@={@@EG0@@.hookfunction,@@EG0@@.hookmetamethod,@@EG0@@.replaceclosure,@@EG0@@.setreadonly,@@EG0@@.newcclosure,@@EG0@@.request,@@EG0@@.http_request,@@T0@@(@@EG0@@.syn)==@@KS0@@[1] and @@EG0@@.syn.request or nil,@@T0@@(@@EG0@@.http)==@@KS0@@[1] and @@EG0@@.http.request or nil}
    if @@T0@@(@@DM0@@)==@@KS0@@[2] then
-    for @@HI0@@=1,5 do
+    for @@HI0@@=1,9 do
      local @@HF0@@=@@HNS@@[@@HI0@@]
      if @@T0@@(@@HF0@@)==@@KS0@@[2] and pcall(@@DM0@@,@@HF0@@) then @@PS0@@=@@PS0@@+229+@@HI0@@ end
     end
