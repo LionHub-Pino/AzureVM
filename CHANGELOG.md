@@ -1,5 +1,14 @@
 # Changelog
 
+## [v3.2] - 2026-12-14 (HydroVm)
+
+### Added & Hardened (Luraph v14.0–v15.2 Parity)
+- **`HARDCODE_GLOBALS` Sealed Stdlib (`src/azurevm/vm/generator.lua`):** Seals standard globals (`math`, `string`, `table`, `type`, `tostring`, `tonumber`, `pairs`, `ipairs`, `next`, `pcall`, `xpcall`, `select`, `unpack`, `rawget`, `rawset`, `rawequal`, `error`, `assert`) into `M_SG` at VM init, preventing `_G` hook interception while preserving custom `setfenv` sandboxes.
+- **`HYDRO_ENCFUNC(fn, key)` Key-Locked Function Encryption (`ast_to_ir.lua`, `encoder.lua`, `generator.lua`):** Encrypts child prototype instructions with a 32-bit DJB2 hash of `key` mixed into per-instruction `k1`/`k2` PRFs without storing the key in the proto header.
+- **Luraph-Compatible Macro Suite (`ast_to_ir.lua`, `ir_strings.lua`):** Added `HYDRO_LINE`/`LPH_LINE`, `HYDRO_ENCSTR`/`LPH_ENCSTR`, `HYDRO_NUMENC`/`LPH_NUMENC`, `HYDRO_OPAQUE`/`LPH_OPAQUE`, and `HYDRO_NO_VIRTUALIZE`/`LPH_NO_VIRTUALIZE`.
+- **Luau v15.1/v15.2 `if local` & `while local` (`src/azurevm/frontend/luau_transpiler.lua`):** Added `lowerLocalConditions` desugaring for `if local x = expr then` and `while local x = expr do`.
+- **Verification (`tests/v32-features.lua`):** Verified all v3.2 features on both `lua5.1` and `luajit`.
+
 ## [v3.1] - 2026-12-14 (HydroVm)
 
 ### Changed & Hardened

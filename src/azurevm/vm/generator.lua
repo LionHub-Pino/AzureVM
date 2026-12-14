@@ -72,7 +72,7 @@ end
 
 local function build_safe_header(header_text, compact)
     if not header_text or header_text == "" then
-        header_text = "This file was protected using HydroVm v3.1 [Protected]"
+        header_text = "This file was protected using HydroVm v3.2 [Protected]"
     end
     local safe_hdr = header_text:gsub("[\r\n]+", " ")
     if compact then
@@ -94,7 +94,7 @@ local function make_op_handlers()
         LOADNIL = [==[ for @@M_i@@=@@M_a@@,@@M_b@@ do @@M_R@@[@@M_i@@]=nil end ]==],
         GETUPVAL = [==[ local @@M_u@@=@@M_inherited_uvs@@[@@M_b@@+1] @@M_R@@[@@M_a@@]=@@M_u@@ and @@M_get_uv@@(@@M_u@@) ]==],
         SETUPVAL = [==[ local @@M_u@@=@@M_inherited_uvs@@[@@M_b@@+1] if @@M_u@@ then @@M_set_uv@@(@@M_u@@,@@M_R@@[@@M_a@@]) end ]==],
-        GETGLOBAL = [==[ local @@M_k@@=@@M_get_k@@(@@M_bx@@) local @@M_gv@@=@@M_RGET@@(_G,@@M_k@@) if @@M_gv@@==nil then @@M_gv@@=_G[@@M_k@@] end @@M_R@@[@@M_a@@]=@@M_gv@@ ]==],
+        GETGLOBAL = [==[ local @@M_k@@=@@M_get_k@@(@@M_bx@@) local @@M_gv@@=(@@M_fenv@@ and @@M_RGET@@(@@M_fenv@@,@@M_k@@)) or @@M_SG@@[@@M_k@@] or @@M_RGET@@(_G,@@M_k@@) if @@M_gv@@==nil then @@M_gv@@=_G[@@M_k@@] end @@M_R@@[@@M_a@@]=@@M_gv@@ ]==],
         SETGLOBAL = [==[ _G[@@M_get_k@@(@@M_bx@@)]=@@M_R@@[@@M_a@@] ]==],
         NEWTABLE = [==[ @@M_R@@[@@M_a@@]={} ]==],
         GETTABLE = [==[ local @@M_k@@=@@M_rkc@@(@@M_kc@@,@@M_c@@) @@M_R@@[@@M_a@@]=@@M_R@@[@@M_b@@][@@M_k@@] ]==],
@@ -124,10 +124,10 @@ local function make_op_handlers()
         TFORLOOP = [==[ local @@M_gen@@,@@M_st@@,@@M_in@@=@@M_R@@[@@M_a@@],@@M_R@@[@@M_a@@+1],@@M_R@@[@@M_a@@+2] local @@M_res@@=@@M_pk@@(@@M_gen@@(@@M_st@@,@@M_in@@)) for @@M_i@@=1,@@M_c@@ do @@M_R@@[@@M_a@@+2+@@M_i@@]=@@M_res@@[@@M_i@@] end if @@M_R@@[@@M_a@@+3]~=nil then @@M_R@@[@@M_a@@+2]=@@M_R@@[@@M_a@@+3] else @@M_pc@@=@@M_pc@@+1 end ]==],
         SETLIST = [==[ local @@M_cnt@@=(@@M_b@@==0) and (@@M_top@@-@@M_a@@) or @@M_b@@ local @@M_off@@=(@@M_c@@-1)*50 local @@M_t@@=@@M_R@@[@@M_a@@] for @@M_i@@=1,@@M_cnt@@ do @@M_t@@[@@M_off@@+@@M_i@@]=@@M_R@@[@@M_a@@+@@M_i@@] end ]==],
         CLOSE = [==[ @@M_close_uvs@@(@@M_a@@) ]==],
-        CLOSURE = [==[ local @@M_cid@@=@@M_ch@@[@@M_bx@@+1] local @@M_cp@@=@@M_parse_proto@@(@@M_cid@@) local @@M_cuvs@@={} for @@M_ui@@=1,#@@M_cp@@.uvs do local @@M_ud@@=@@M_cp@@.uvs[@@M_ui@@] if @@M_ud@@[1] then @@M_cuvs@@[@@M_ui@@]=@@M_open_uv@@(@@M_ud@@[2]) else @@M_cuvs@@[@@M_ui@@]=@@M_inherited_uvs@@[@@M_ud@@[2]+1] end end @@M_R@@[@@M_a@@]=@@M_make_closure@@(@@M_cid@@,@@M_cuvs@@) ]==],
+        CLOSURE = [==[ local @@M_cid@@=@@M_ch@@[@@M_bx@@+1] local @@M_cp@@=@@M_parse_proto@@(@@M_cid@@) local @@M_cuvs@@={} for @@M_ui@@=1,#@@M_cp@@.uvs do local @@M_ud@@=@@M_cp@@.uvs[@@M_ui@@] if @@M_ud@@[1] then @@M_cuvs@@[@@M_ui@@]=@@M_open_uv@@(@@M_ud@@[2]) else @@M_cuvs@@[@@M_ui@@]=@@M_inherited_uvs@@[@@M_ud@@[2]+1] end end local @@M_kh@@=0 if @@M_kb@@ then local @@M_ks@@=@@M_TS@@(@@M_R@@[@@M_c@@]) @@M_kh@@=5381 for @@M_ki@@=1,#@@M_ks@@ do @@M_kh@@=(@@M_kh@@*33+@@M_BYTE@@(@@M_ks@@,@@M_ki@@))%4294967296 end end @@M_R@@[@@M_a@@]=@@M_make_closure@@(@@M_cid@@,@@M_cuvs@@,@@M_kh@@) ]==],
         VARARG = [==[ local @@M_np@@=@@M_p@@.np local @@M_n@@=@@M_vargs@@.n-@@M_np@@ if @@M_n@@<0 then @@M_n@@=0 end if @@M_b@@==0 then @@M_top@@=@@M_a@@+@@M_n@@-1 for @@M_i@@=1,@@M_n@@ do @@M_R@@[@@M_a@@+@@M_i@@-1]=@@M_vargs@@[@@M_np@@+@@M_i@@] end else for @@M_i@@=1,@@M_b@@-1 do @@M_R@@[@@M_a@@+@@M_i@@-1]=@@M_vargs@@[@@M_np@@+@@M_i@@] end end ]==],
         LOADK_SETTABLE = [==[ local @@M_k@@=@@M_rkb@@(@@M_kb@@,@@M_b@@) @@M_R@@[@@M_a@@][@@M_k@@]=@@M_get_k@@(@@M_bx@@) ]==],
-        GETGLOBAL_CALL = [==[ local @@M_gk@@=@@M_get_k@@(@@M_bx@@) local @@M_fn@@=@@M_RGET@@(_G,@@M_gk@@) if @@M_fn@@==nil then @@M_fn@@=_G[@@M_gk@@] end @@M_R@@[@@M_a@@]=@@M_fn@@ local @@M_args@@={} local @@M_na@@=(@@M_cb@@==0) and (@@M_top@@-@@M_a@@) or (@@M_cb@@-1) for @@M_i@@=1,@@M_na@@ do @@M_args@@[@@M_i@@]=@@M_R@@[@@M_a@@+@@M_i@@] end local @@M_res@@=@@M_pk@@(@@M_fn@@(@@M_UNP@@(@@M_args@@,1,@@M_na@@))) if @@M_cc@@==0 then @@M_top@@=@@M_a@@+@@M_res@@.n-1 for @@M_i@@=1,@@M_res@@.n do @@M_R@@[@@M_a@@+@@M_i@@-1]=@@M_res@@[@@M_i@@] end else for @@M_i@@=1,@@M_cc@@-1 do @@M_R@@[@@M_a@@+@@M_i@@-1]=@@M_res@@[@@M_i@@] end end ]==],
+        GETGLOBAL_CALL = [==[ local @@M_gk@@=@@M_get_k@@(@@M_bx@@) local @@M_fn@@=(@@M_fenv@@ and @@M_RGET@@(@@M_fenv@@,@@M_gk@@)) or @@M_SG@@[@@M_gk@@] or @@M_RGET@@(_G,@@M_gk@@) if @@M_fn@@==nil then @@M_fn@@=_G[@@M_gk@@] end @@M_R@@[@@M_a@@]=@@M_fn@@ local @@M_args@@={} local @@M_na@@=(@@M_cb@@==0) and (@@M_top@@-@@M_a@@) or (@@M_cb@@-1) for @@M_i@@=1,@@M_na@@ do @@M_args@@[@@M_i@@]=@@M_R@@[@@M_a@@+@@M_i@@] end local @@M_res@@=@@M_pk@@(@@M_fn@@(@@M_UNP@@(@@M_args@@,1,@@M_na@@))) if @@M_cc@@==0 then @@M_top@@=@@M_a@@+@@M_res@@.n-1 for @@M_i@@=1,@@M_res@@.n do @@M_R@@[@@M_a@@+@@M_i@@-1]=@@M_res@@[@@M_i@@] end else for @@M_i@@=1,@@M_cc@@-1 do @@M_R@@[@@M_a@@+@@M_i@@-1]=@@M_res@@[@@M_i@@] end end ]==],
         SELF_CALL = [==[ local @@M_k@@=@@M_rkc@@(@@M_kc@@,@@M_c@@) local @@M_o@@=@@M_R@@[@@M_b@@] @@M_R@@[@@M_a@@+1]=@@M_o@@ local @@M_fn@@=@@M_o@@[@@M_k@@] @@M_R@@[@@M_a@@]=@@M_fn@@ local @@M_args@@={@@M_o@@} local @@M_na@@=(@@M_cb@@==0) and (@@M_top@@-@@M_a@@) or (@@M_cb@@-1) for @@M_i@@=2,@@M_na@@ do @@M_args@@[@@M_i@@]=@@M_R@@[@@M_a@@+@@M_i@@] end local @@M_res@@=@@M_pk@@(@@M_fn@@(@@M_UNP@@(@@M_args@@,1,@@M_na@@))) if @@M_cc@@==0 then @@M_top@@=@@M_a@@+@@M_res@@.n-1 for @@M_i@@=1,@@M_res@@.n do @@M_R@@[@@M_a@@+@@M_i@@-1]=@@M_res@@[@@M_i@@] end else for @@M_i@@=1,@@M_cc@@-1 do @@M_R@@[@@M_a@@+@@M_i@@-1]=@@M_res@@[@@M_i@@] end end ]==],
         COMPARE_JMP = [==[ local @@M_v1@@=@@M_rkb@@(@@M_kb@@,@@M_b@@) local @@M_v2@@=@@M_rkc@@(@@M_kc@@,@@M_c@@) local @@M_res@@=(@@M_sid@@==1 and @@M_v1@@==@@M_v2@@) or (@@M_sid@@==2 and @@M_v1@@<@@M_v2@@) or (@@M_sid@@==3 and @@M_v1@@<=@@M_v2@@) if @@M_res@@==(@@M_a@@~=0) then @@M_pc@@=@@M_pc@@+@@M_sbx@@ end ]==],
         MOVE_RETURN = [==[ @@M_R@@[@@M_a@@]=@@M_R@@[@@M_b@@] @@M_close_uvs@@(0) return @@M_RET_SENTINEL@@,{n=1,@@M_R@@[@@M_a@@]} ]==],
@@ -165,8 +165,8 @@ local function make_op_variants()
             [==[ local @@M_v1@@=@@M_sbx@@ @@M_pc@@=@@M_pc@@+@@M_v1@@ ]==],
         },
         GETGLOBAL = {
-            [==[ local @@M_k@@=@@M_get_k@@(@@M_bx@@) local @@M_gv@@=@@M_RGET@@(_G,@@M_k@@) if @@M_gv@@==nil then @@M_gv@@=_G[@@M_k@@] end @@M_R@@[@@M_a@@]=@@M_gv@@ ]==],
-            [==[ local @@M_k@@=@@M_get_k@@(@@M_bx@@) local @@M_gv@@=@@M_RGET@@(_G,@@M_k@@) @@M_R@@[@@M_a@@]=(@@M_gv@@~=nil) and @@M_gv@@ or _G[@@M_k@@] ]==],
+            [==[ local @@M_k@@=@@M_get_k@@(@@M_bx@@) local @@M_gv@@=(@@M_fenv@@ and @@M_RGET@@(@@M_fenv@@,@@M_k@@)) or @@M_SG@@[@@M_k@@] or @@M_RGET@@(_G,@@M_k@@) if @@M_gv@@==nil then @@M_gv@@=_G[@@M_k@@] end @@M_R@@[@@M_a@@]=@@M_gv@@ ]==],
+            [==[ local @@M_k@@=@@M_get_k@@(@@M_bx@@) local @@M_gv@@=(@@M_fenv@@ and @@M_RGET@@(@@M_fenv@@,@@M_k@@)) or @@M_SG@@[@@M_k@@] or @@M_RGET@@(_G,@@M_k@@) @@M_R@@[@@M_a@@]=(@@M_gv@@~=nil) and @@M_gv@@ or _G[@@M_k@@] ]==],
         },
         GETTABLE = {
             [==[ local @@M_k@@=@@M_rkc@@(@@M_kc@@,@@M_c@@) @@M_R@@[@@M_a@@]=@@M_R@@[@@M_b@@][@@M_k@@] ]==],
@@ -209,12 +209,12 @@ local function make_op_variants()
             [==[ local @@M_ix@@=@@M_R@@[@@M_a@@]+@@M_R@@[@@M_a@@+2] @@M_R@@[@@M_a@@]=@@M_ix@@ local @@M_st@@=@@M_R@@[@@M_a@@+2] local @@M_lm@@=@@M_R@@[@@M_a@@+1] if (@@M_st@@<=0 and @@M_ix@@>=@@M_lm@@) or (@@M_st@@>0 and @@M_ix@@<=@@M_lm@@) then @@M_R@@[@@M_a@@+3]=@@M_ix@@ @@M_pc@@=@@M_pc@@+@@M_sbx@@ end ]==],
         },
         GETGLOBAL_CALL = {
-            [==[ local @@M_gk@@=@@M_get_k@@(@@M_bx@@) local @@M_fn@@=@@M_RGET@@(_G,@@M_gk@@) if @@M_fn@@==nil then @@M_fn@@=_G[@@M_gk@@] end @@M_R@@[@@M_a@@]=@@M_fn@@ local @@M_args@@={} local @@M_na@@=(@@M_cb@@==0) and (@@M_top@@-@@M_a@@) or (@@M_cb@@-1) for @@M_i@@=1,@@M_na@@ do @@M_args@@[@@M_i@@]=@@M_R@@[@@M_a@@+@@M_i@@] end local @@M_res@@=@@M_pk@@(@@M_fn@@(@@M_UNP@@(@@M_args@@,1,@@M_na@@))) if @@M_cc@@==0 then @@M_top@@=@@M_a@@+@@M_res@@.n-1 for @@M_i@@=1,@@M_res@@.n do @@M_R@@[@@M_a@@+@@M_i@@-1]=@@M_res@@[@@M_i@@] end else for @@M_i@@=1,@@M_cc@@-1 do @@M_R@@[@@M_a@@+@@M_i@@-1]=@@M_res@@[@@M_i@@] end end ]==],
-            [==[ local @@M_gk@@=@@M_get_k@@(@@M_bx@@) local @@M_fn@@=@@M_RGET@@(_G,@@M_gk@@) or _G[@@M_gk@@] @@M_R@@[@@M_a@@]=@@M_fn@@ local @@M_na@@=(@@M_cb@@~=0) and (@@M_cb@@-1) or (@@M_top@@-@@M_a@@) local @@M_args@@={} for @@M_i@@=1,@@M_na@@ do @@M_args@@[@@M_i@@]=@@M_R@@[@@M_a@@+@@M_i@@] end local @@M_res@@=@@M_pk@@(@@M_fn@@(@@M_UNP@@(@@M_args@@,1,@@M_na@@))) local @@M_lim@@=(@@M_cc@@==0) and @@M_res@@.n or (@@M_cc@@-1) if @@M_cc@@==0 then @@M_top@@=@@M_a@@+@@M_lim@@-1 end for @@M_i@@=1,@@M_lim@@ do @@M_R@@[@@M_a@@+@@M_i@@-1]=@@M_res@@[@@M_i@@] end ]==],
+            [==[ local @@M_gk@@=@@M_get_k@@(@@M_bx@@) local @@M_fn@@=(@@M_fenv@@ and @@M_RGET@@(@@M_fenv@@,@@M_gk@@)) or @@M_SG@@[@@M_gk@@] or @@M_RGET@@(_G,@@M_gk@@) if @@M_fn@@==nil then @@M_fn@@=_G[@@M_gk@@] end @@M_R@@[@@M_a@@]=@@M_fn@@ local @@M_args@@={} local @@M_na@@=(@@M_cb@@==0) and (@@M_top@@-@@M_a@@) or (@@M_cb@@-1) for @@M_i@@=1,@@M_na@@ do @@M_args@@[@@M_i@@]=@@M_R@@[@@M_a@@+@@M_i@@] end local @@M_res@@=@@M_pk@@(@@M_fn@@(@@M_UNP@@(@@M_args@@,1,@@M_na@@))) if @@M_cc@@==0 then @@M_top@@=@@M_a@@+@@M_res@@.n-1 for @@M_i@@=1,@@M_res@@.n do @@M_R@@[@@M_a@@+@@M_i@@-1]=@@M_res@@[@@M_i@@] end else for @@M_i@@=1,@@M_cc@@-1 do @@M_R@@[@@M_a@@+@@M_i@@-1]=@@M_res@@[@@M_i@@] end end ]==],
+            [==[ local @@M_gk@@=@@M_get_k@@(@@M_bx@@) local @@M_fn@@=(@@M_fenv@@ and @@M_RGET@@(@@M_fenv@@,@@M_gk@@)) or @@M_SG@@[@@M_gk@@] or @@M_RGET@@(_G,@@M_gk@@) or _G[@@M_gk@@] @@M_R@@[@@M_a@@]=@@M_fn@@ local @@M_na@@=(@@M_cb@@~=0) and (@@M_cb@@-1) or (@@M_top@@-@@M_a@@) local @@M_args@@={} for @@M_i@@=1,@@M_na@@ do @@M_args@@[@@M_i@@]=@@M_R@@[@@M_a@@+@@M_i@@] end local @@M_res@@=@@M_pk@@(@@M_fn@@(@@M_UNP@@(@@M_args@@,1,@@M_na@@))) local @@M_lim@@=(@@M_cc@@==0) and @@M_res@@.n or (@@M_cc@@-1) if @@M_cc@@==0 then @@M_top@@=@@M_a@@+@@M_lim@@-1 end for @@M_i@@=1,@@M_lim@@ do @@M_R@@[@@M_a@@+@@M_i@@-1]=@@M_res@@[@@M_i@@] end ]==],
         },
         CLOSURE = {
-            [==[ local @@M_cid@@=@@M_ch@@[@@M_bx@@+1] local @@M_cp@@=@@M_parse_proto@@(@@M_cid@@) local @@M_cuvs@@={} for @@M_ui@@=1,#@@M_cp@@.uvs do local @@M_ud@@=@@M_cp@@.uvs[@@M_ui@@] if @@M_ud@@[1] then @@M_cuvs@@[@@M_ui@@]=@@M_open_uv@@(@@M_ud@@[2]) else @@M_cuvs@@[@@M_ui@@]=@@M_inherited_uvs@@[@@M_ud@@[2]+1] end end @@M_R@@[@@M_a@@]=@@M_make_closure@@(@@M_cid@@,@@M_cuvs@@) ]==],
-            [==[ local @@M_cid@@=@@M_ch@@[@@M_bx@@+1] local @@M_cp@@=@@M_parse_proto@@(@@M_cid@@) local @@M_uvl@@=@@M_cp@@.uvs local @@M_cuvs@@={} for @@M_ui@@=1,#@@M_uvl@@ do local @@M_ud@@=@@M_uvl@@[@@M_ui@@] @@M_cuvs@@[@@M_ui@@]=@@M_ud@@[1] and @@M_open_uv@@(@@M_ud@@[2]) or @@M_inherited_uvs@@[@@M_ud@@[2]+1] end @@M_R@@[@@M_a@@]=@@M_make_closure@@(@@M_cid@@,@@M_cuvs@@) ]==],
+            [==[ local @@M_cid@@=@@M_ch@@[@@M_bx@@+1] local @@M_cp@@=@@M_parse_proto@@(@@M_cid@@) local @@M_cuvs@@={} for @@M_ui@@=1,#@@M_cp@@.uvs do local @@M_ud@@=@@M_cp@@.uvs[@@M_ui@@] if @@M_ud@@[1] then @@M_cuvs@@[@@M_ui@@]=@@M_open_uv@@(@@M_ud@@[2]) else @@M_cuvs@@[@@M_ui@@]=@@M_inherited_uvs@@[@@M_ud@@[2]+1] end end local @@M_kh@@=0 if @@M_kb@@ then local @@M_ks@@=@@M_TS@@(@@M_R@@[@@M_c@@]) @@M_kh@@=5381 for @@M_ki@@=1,#@@M_ks@@ do @@M_kh@@=(@@M_kh@@*33+@@M_BYTE@@(@@M_ks@@,@@M_ki@@))%4294967296 end end @@M_R@@[@@M_a@@]=@@M_make_closure@@(@@M_cid@@,@@M_cuvs@@,@@M_kh@@) ]==],
+            [==[ local @@M_cid@@=@@M_ch@@[@@M_bx@@+1] local @@M_cp@@=@@M_parse_proto@@(@@M_cid@@) local @@M_uvl@@=@@M_cp@@.uvs local @@M_cuvs@@={} for @@M_ui@@=1,#@@M_uvl@@ do local @@M_ud@@=@@M_uvl@@[@@M_ui@@] @@M_cuvs@@[@@M_ui@@]=@@M_ud@@[1] and @@M_open_uv@@(@@M_ud@@[2]) or @@M_inherited_uvs@@[@@M_ud@@[2]+1] end local @@M_kh@@=0 if @@M_kb@@ then local @@M_ks@@=@@M_TS@@(@@M_R@@[@@M_c@@]) @@M_kh@@=5381 for @@M_ki@@=1,#@@M_ks@@ do @@M_kh@@=(@@M_kh@@*33+@@M_BYTE@@(@@M_ks@@,@@M_ki@@))%4294967296 end end @@M_R@@[@@M_a@@]=@@M_make_closure@@(@@M_cid@@,@@M_cuvs@@,@@M_kh@@) ]==],
         },
         MOVE_RETURN = {
             [==[ @@M_R@@[@@M_a@@]=@@M_R@@[@@M_b@@] @@M_close_uvs@@(0) return @@M_RET_SENTINEL@@,{n=1,@@M_R@@[@@M_a@@]} ]==],
@@ -665,8 +665,9 @@ end
         or string.format("local @@M_op@@=@@M_FLR@@(@@M_w1@@/%.0f)%%256", op_div)
 
     local vm_body = string.format([===[
-local @@M_BYTE@@,@@M_SUB@@,@@M_FLR@@,@@M_CAT@@,@@M_SEL@@,@@M_CHR@@=string.byte,string.sub,math.floor,table.concat,select,string.char
+local @@M_BYTE@@,@@M_SUB@@,@@M_FLR@@,@@M_CAT@@,@@M_SEL@@,@@M_CHR@@,@@M_TS@@=string.byte,string.sub,math.floor,table.concat,select,string.char,tostring
 local @@M_UNP@@,@@M_RGET@@=unpack or (table and table.unpack),rawget or function(t,k)return t[k]end
+local @@M_SG@@=%s
 local @@M_GFV@@=getfenv
 local @@M_SH@@=@@M_CHR@@(35)
 local function @@M_pk@@(...) return {n=@@M_SEL@@(@@M_SH@@,...),...} end
@@ -728,7 +729,7 @@ local function @@M_parse_proto@@(@@M_pid@@)
  return @@M_c@@
 end
 local @@M_make_closure@@
-local @@M_exec@@=setmetatable({},{__call=function(@@M_self@@,@@M_pid@@,@@M_inherited_uvs@@,@@M_fenv@@,...)
+local @@M_exec@@=setmetatable({},{__call=function(@@M_self@@,@@M_pid@@,@@M_inherited_uvs@@,@@M_fenv@@,@@M_khash@@,...)
  local @@M_p@@=@@M_parse_proto@@(@@M_pid@@)
  local @@M_cs@@=@@M_p@@.cs
  local @@M_ch@@=@@M_p@@.ch
@@ -797,8 +798,8 @@ local @@M_exec@@=setmetatable({},{__call=function(@@M_self@@,@@M_pid@@,@@M_inher
   local @@M_ew2@@=@@M_ru48@@(@@M_ioff@@+6)
   local @@M_KM@@={%s,%s,%s,%s}
   local @@M_sbv@@=%s[(%s+@@M_ek@@)%%%s]
-  local @@M_k1@@=((@@M_ek@@%%%s)*%s+%s*%s+@@M_sbv@@*%s+(%s+%s)*%s)%%@@M_KM@@[1]
-  local @@M_k2@@=((@@M_ek@@%%%s)*%s+%s*%s+(@@M_ew1@@%%%s)*%s+@@M_sbv@@*%s+(%s+%s)*%s)%%@@M_KM@@[2]
+  local @@M_k1@@=((@@M_ek@@%%%s)*%s+%s*%s+@@M_sbv@@*%s+@@M_khash@@+(%s+%s)*%s)%%@@M_KM@@[1]
+  local @@M_k2@@=((@@M_ek@@%%%s)*%s+%s*%s+(@@M_ew1@@%%%s)*%s+@@M_sbv@@*%s+@@M_khash@@+(%s+%s)*%s)%%@@M_KM@@[2]
   %s=%s+1
   local @@M_w1@@=(@@M_ew1@@-@@M_k1@@)%%@@M_KM@@[1]
   if @@M_w1@@<0 then @@M_w1@@=@@M_w1@@+@@M_KM@@[1] end
@@ -820,11 +821,12 @@ local @@M_exec@@=setmetatable({},{__call=function(@@M_self@@,@@M_pid@@,@@M_inher
  for @@M_li@@=1,4 do if @@M_lru@@[@@M_li@@] then @@M_lru@@[@@M_li@@][5]=nil @@M_lru@@[@@M_li@@]=nil end end
  @@M_close_uvs@@(0)
 end,__metatable=false})
-@@M_make_closure@@=function(@@M_pid@@,@@M_inherited_uvs@@)
- return function(...) return @@M_exec@@(@@M_pid@@,@@M_inherited_uvs@@,@@M_GFV@@ and @@M_GFV@@(1),...) end
+@@M_make_closure@@=function(@@M_pid@@,@@M_inherited_uvs@@,@@M_kh@@)
+ return function(...) return @@M_exec@@(@@M_pid@@,@@M_inherited_uvs@@,@@M_GFV@@ and @@M_GFV@@(1),@@M_kh@@ or 0,...) end
 end
-return @@M_make_closure@@(%d,{})(...)
+return @@M_make_closure@@(%d,{},0)(...)
 ]===],
+        (options.HardcodeGlobals ~= false) and "{math=math,string=string,table=table,type=type,tostring=tostring,tonumber=tonumber,pairs=pairs,ipairs=ipairs,next=next,pcall=pcall,xpcall=xpcall,select=select,unpack=@@M_UNP@@,rawget=rawget,rawset=rawset,rawequal=rawequal,error=error,assert=assert}" or "{}",
         spn1_v, spn2_v,
         bin_v, bin_v, bin_v, bin_v,
         pto_v, bin_v, bin_v, bin_v, bin_v, bin_v,

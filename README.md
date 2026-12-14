@@ -1,4 +1,4 @@
-# HydroVm v3.1 (formerly AzureVM)
+# HydroVm v3.2 (formerly AzureVM)
 
 <div align="center">
 
@@ -34,7 +34,7 @@
 > **HydroVm** (formerly AzureVM) builds upon the AST pipeline concepts and historical foundation of **[Prometheus Lua Obfuscator](https://github.com/prometheus-lua/Prometheus)** by **levno-710**.
 >
 > - **Prometheus (by levno-710):** Credited as the historical AST pipeline foundation and design inspiration.
-> - **HydroVm v3.1 Engine:** Standalone clean-room Pure-Lua implementation under `src/azurevm/` with zero Prometheus runtime dependency and zero `loadstring` requirement.
+> - **HydroVm v3.2 Engine:** Standalone clean-room Pure-Lua implementation under `src/azurevm/` with zero Prometheus runtime dependency and zero `loadstring` requirement.
 
 ---
 

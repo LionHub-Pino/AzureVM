@@ -79,7 +79,7 @@ function IrStrings.run(module, seed, opts)
 
             if inst.op == "LOADK" and inst.bx ~= nil and proto.constants[inst.bx + 1] and not inst._str_internal then
                 local k = proto.constants[inst.bx + 1]
-                if k.kind == "str" and #k.val >= min_len and (is_sensitive_str(k.val) or rand_float() <= threshold) then
+                if k.kind == "str" and ((inst._force_split and #k.val >= 2) or (#k.val >= min_len and (is_sensitive_str(k.val) or rand_float() <= threshold))) then
                     local s = k.val
                     local len = #s
                     if is_sensitive_str(s) and proto.max_stack < 240 then

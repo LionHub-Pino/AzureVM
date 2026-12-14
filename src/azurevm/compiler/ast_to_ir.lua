@@ -522,6 +522,9 @@ lower_expr = function(cs, expr, dest_reg, expected_n)
             end
         elseif res.kind == "upval" then
             emit(cs, "GETUPVAL", { a = dest_reg, b = res.idx })
+        elseif expr.name == "HYDRO_LINE" or expr.name == "LPH_LINE" then
+            local k_idx = IR.add_constant(cs.proto, "num", expr.line or 1)
+            emit(cs, "LOADK", { a = dest_reg, bx = k_idx })
         else
             local k_idx = IR.add_constant(cs.proto, "str", res.name)
             emit(cs, "GETGLOBAL", { a = dest_reg, bx = k_idx })
@@ -549,6 +552,58 @@ lower_expr = function(cs, expr, dest_reg, expected_n)
         })
         cs.free_reg = saved_free
     elseif t == "Call" then
+        if expr.func.type == "Name" then
+            local mname = expr.func.name
+            local mres = resolve_var(cs, mname)
+            if mres.kind == "global" then
+                if mname == "HYDRO_ENCSTR" or mname == "LPH_ENCSTR" then
+                    local arg = expr.args and expr.args[1]
+                    if arg and arg.type == "String" then
+                        if arg.val == "" then error("HYDRO_ENCSTR: empty string is not allowed", 0) end
+                        local k_idx = add_expr_constant(cs.proto, arg)
+                        emit(cs, "LOADK", { a = dest_reg, bx = k_idx, _force_split = true })
+                        return
+                    end
+                elseif mname == "HYDRO_NUMENC" or mname == "LPH_NUMENC" then
+                    local arg = expr.args and expr.args[1]
+                    if arg and arg.type == "Number" then
+                        if arg.val ~= arg.val or arg.val == math.huge or arg.val == -math.huge then
+                            error("HYDRO_NUMENC: NaN or Infinity is not allowed", 0)
+                        end
+                        local k_idx = add_expr_constant(cs.proto, arg)
+                        emit(cs, "LOADK", { a = dest_reg, bx = k_idx })
+                        return
+                    end
+                elseif mname == "HYDRO_OPAQUE" or mname == "LPH_OPAQUE" or mname == "HYDRO_NO_VIRTUALIZE" or mname == "LPH_NO_VIRTUALIZE" then
+                    if expr.args and expr.args[1] then
+                        lower_expr(cs, expr.args[1], dest_reg, expected_n)
+                        return
+                    end
+                elseif mname == "HYDRO_ENCFUNC" or mname == "LPH_ENCFUNC" then
+                    local fn_arg = expr.args and expr.args[1]
+                    local key_arg = expr.args and expr.args[2]
+                    if fn_arg and fn_arg.type == "Function" and key_arg and (key_arg.type == "String" or key_arg.type == "Number") then
+                        local child_proto = lower_function_body(cs.module, cs, fn_arg.params, fn_arg.is_vararg, fn_arg.body)
+                        local ks = tostring(key_arg.val)
+                        local kh = 5381
+                        for ki = 1, #ks do
+                            kh = (kh * 33 + ks:byte(ki)) % 4294967296
+                        end
+                        child_proto.enc_key_hash = kh
+                        local child_idx = IR.add_child(cs.proto, child_proto.id)
+                        local saved_free = cs.free_reg
+                        local r_key = alloc_reg(cs)
+                        lower_expr(cs, key_arg, r_key, 1)
+                        emit(cs, "CLOSURE", { a = dest_reg, bx = child_idx, c = r_key, kb = true })
+                        cs.free_reg = saved_free
+                        return
+                    elseif fn_arg then
+                        lower_expr(cs, fn_arg, dest_reg, expected_n)
+                        return
+                    end
+                end
+            end
+        end
         local saved_free = cs.free_reg
         local call_base = dest_reg
         local need_move = false

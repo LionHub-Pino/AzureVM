@@ -279,10 +279,11 @@ function Encoder.encode(bundle, isa, options)
             end
 
             local sb_val = inv_sbox[(pc + (entry_key % 256)) % 256]
-            local k1 = ((entry_key % 65536) * k1_c1 + pc * k1_c2 + sb_val * k1_sb_mul) % POW41
+            local kh_add = p.enc_key_hash or 0
+            local k1 = ((entry_key % 65536) * k1_c1 + pc * k1_c2 + sb_val * k1_sb_mul + kh_add) % POW41
             local ew1 = (w1 + k1) % POW41
 
-            local k2 = ((entry_key % 65536) * k2_c1 + pc * k2_c2 + (ew1 % 65536) * w_mix + sb_val * k2_sb_mul) % POW38
+            local k2 = ((entry_key % 65536) * k2_c1 + pc * k2_c2 + (ew1 % 65536) * w_mix + sb_val * k2_sb_mul + kh_add) % POW38
             local ew2 = (w2 + k2) % POW38
 
             write_u48(pbuf, ew1)

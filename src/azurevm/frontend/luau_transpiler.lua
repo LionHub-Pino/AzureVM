@@ -1331,6 +1331,53 @@ local function lowerCompoundAssignments(tokens)
     end
 end
 
+local function lowerLocalConditions(tokens)
+    local changed = true
+    while changed do
+        changed = false
+        local code = buildCodeIndex(tokens)
+        local n = #code
+        for ci = 1, n do
+            local t = tokens[code[ci]]
+            if t.kind == "<eof>" then break end
+            if (t.text == "while" or t.text == "if") and ci + 3 <= n then
+                local t1 = tokens[code[ci + 1]]
+                local t2 = tokens[code[ci + 2]]
+                local t3 = tokens[code[ci + 3]]
+                if t1.text == "local" and t2.kind == "ident" and t3.text == "=" then
+                    local target_kw = (t.text == "while") and "do" or "then"
+                    local rhs_start = ci + 4
+                    local rhs_end = scanExprEnd(tokens, code, rhs_start)
+                    local end_kw = tokAt(tokens, code, rhs_end)
+                    if end_kw and end_kw.text == target_kw then
+                        local vname = t2.text
+                        local expr_src = joinTokens(tokens, code[rhs_start], code[rhs_end - 1])
+                        if t.text == "while" then
+                            clearTokenRange(tokens, code, ci, rhs_end)
+                            tokens[code[ci]].kind = "punct"
+                            tokens[code[ci]].text = "while true do local " .. vname .. " = (" .. expr_src .. "); if not " .. vname .. " then break end "
+                            changed = true
+                            break
+                        else
+                            -- Find matching 'end' for this 'if'
+                            local blk_end = skipStatementBlock(tokens, code, ci + 1)
+                            local end_tok = tokAt(tokens, code, blk_end - 1)
+                            if end_tok and end_tok.text == "end" then
+                                clearTokenRange(tokens, code, ci, rhs_end)
+                                tokens[code[ci]].kind = "punct"
+                                tokens[code[ci]].text = "do local " .. vname .. " = (" .. expr_src .. "); if " .. vname .. " then "
+                                end_tok.text = "end end"
+                                changed = true
+                                break
+                            end
+                        end
+                    end
+                end
+            end
+        end
+    end
+end
+
 transpileInternal = function(source)
     -- Strip line-1 shebang if present while preserving trailing newline
     if ssub(source, 1, 2) == "#!" then
@@ -1343,6 +1390,7 @@ transpileInternal = function(source)
     end
 
     stripLuauTypes(tokens)
+    lowerLocalConditions(tokens)
     lowerIfExpressions(tokens)
     lowerCompoundAssignments(tokens)
 
