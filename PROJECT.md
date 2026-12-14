@@ -20,4 +20,5 @@ AzureVM v6.0.0 is a production-grade, clean-room Pure-Lua virtualizer and code p
   - Optional `SafeRetryWrapper` for bounded fresh-state payload retries.
 - **CLI & Presets:** `azure_obf.lua` (primary CLI), `src/presets.lua` (17 core profiles + aliases), backward-compatible `cli.lua` / `src/cli.lua` / `src/prometheus.lua` shims.
 - **Target Runtimes:** Lua 5.1, LuaJIT, Luau.
+- **Website:** `https://pinoazure.xyz`
 - **Repository:** `https://github.com/LionHub-Pino/AzureVM`

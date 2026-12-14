@@ -13,6 +13,7 @@
 ### Pure-Lua Clean-Room VM Obfuscator
 *Custom opcode mapping • keyed SPN dispatch • rolling instruction encoding • IR transforms*
 
+[![Website: pinoazure.xyz](https://img.shields.io/badge/Website-pinoazure.xyz-00b4d8.svg?style=flat-square)](https://pinoazure.xyz)
 [![GitHub Stars](https://img.shields.io/github/stars/LionHub-Pino/AzureVM?style=flat-square&color=yellow)](https://github.com/LionHub-Pino/AzureVM/stargazers)
 [![GitHub Forks](https://img.shields.io/github/forks/LionHub-Pino/AzureVM?style=flat-square&color=blue)](https://github.com/LionHub-Pino/AzureVM/network/members)
 [![License: MIT](https://img.shields.io/badge/License-MIT-green.svg?style=flat-square)](LICENSE)
@@ -39,6 +40,9 @@
 ## Overview
 
 **AzureVM v7.3.0** is a self-contained, clean-room Lua/Luau virtualizer written in Pure Lua. It parses source directly through its own frontend (`src/azurevm/frontend/`), lowers to an internal IR (`src/azurevm/compiler/`), applies optional IR obfuscation passes (`src/azurevm/passes/`), and emits a polymorphic Lua VM runtime (`src/azurevm/vm/`).
+
+- **Official Website:** [https://pinoazure.xyz](https://pinoazure.xyz)
+- **Repository:** [https://github.com/LionHub-Pino/AzureVM](https://github.com/LionHub-Pino/AzureVM)
 
 Obfuscation raises static and dynamic reverse-engineering effort, though no client-side interpreter can guarantee secrecy against an analyst with full control over the execution environment. 
 
