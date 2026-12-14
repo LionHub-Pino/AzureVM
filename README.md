@@ -1,4 +1,4 @@
-# AzureVM v6.0.0 (AzureObf)
+# AzureVM v7.1.0 (AzureObf)
 
 <div align="center">
 
@@ -32,13 +32,13 @@
 > **AzureVM** builds upon the AST pipeline concepts and historical foundation of **[Prometheus Lua Obfuscator](https://github.com/prometheus-lua/Prometheus)** by **levno-710**.
 >
 > - **Prometheus (by levno-710):** Credited as the historical AST pipeline foundation and design inspiration.
-> - **AzureVM v6.0.0 Engine:** Standalone clean-room Pure-Lua implementation under `src/azurevm/` with zero Prometheus runtime dependency and zero `loadstring` requirement.
+> - **AzureVM v7.1.0 Engine:** Standalone clean-room Pure-Lua implementation under `src/azurevm/` with zero Prometheus runtime dependency and zero `loadstring` requirement.
 
 ---
 
 ## Overview
 
-**AzureVM v6.0.0** is a self-contained, clean-room Lua/Luau virtualizer written in Pure Lua. It parses source directly through its own frontend (`src/azurevm/frontend/`), lowers to an internal IR (`src/azurevm/compiler/`), applies optional IR obfuscation passes (`src/azurevm/passes/`), and emits a polymorphic Lua VM runtime (`src/azurevm/vm/`).
+**AzureVM v7.1.0** is a self-contained, clean-room Lua/Luau virtualizer written in Pure Lua. It parses source directly through its own frontend (`src/azurevm/frontend/`), lowers to an internal IR (`src/azurevm/compiler/`), applies optional IR obfuscation passes (`src/azurevm/passes/`), and emits a polymorphic Lua VM runtime (`src/azurevm/vm/`).
 
 Obfuscation raises static and dynamic reverse-engineering effort, though no client-side interpreter can guarantee secrecy against an analyst with full control over the execution environment. Preset names containing **`Luraph`** are historical compatibility labels; this project is not Luraph and is not affiliated with Luraph.
 
@@ -54,14 +54,14 @@ Obfuscation raises static and dynamic reverse-engineering effort, though no clie
 - **String Splitting (`SplitStrings` / `ir_strings.lua`):** Breaks up literal strings before VM encoding.
 - **Number Expressions & MBA (`NumbersToExpressions`, `MixedBooleanArithmetic` / `ir_mba.lua`):** Rewrites integer constants using mixed boolean-arithmetic identities.
 - **Opaque Predicates (`OpaquePredicates` / `ir_opaque.lua`):** Injects invariant predicates into eligible blocks.
-- **Deep Control-Flow Flattening (`DeepControlFlowFlattening` / `ir_cff.lua`):** Lowers structured blocks into shuffled state machines with opaque dispatch.
+- **Deep Control-Flow Flattening (`DeepControlFlowFlattening` / `ir_cff.lua`):** Flattens basic blocks in IR by allocating `state_reg`/`cmp_reg`, shuffling block order, and routing transitions through an 18-bit `LOADK` + `EQ` + `JMP` state dispatcher (preserving `FORPREP`/`FORLOOP`/`TFORLOOP` and conditional skip semantics).
 
 ### 3. Polymorphic Virtual Machine (`src/azurevm/vm/`)
-- **Keyed 2-Round SPN S-Box Dispatch:** Replaces affine opcode formulas with non-linear keyed S-Box lookups.
-- **Multi-Handler Opcode Splitting:** Configurable handler variants (`NumVariants`) and decoy density (`DecoyDensity`) without `%8` modulo tells.
-- **Dynamic Rolling Keystream:** Instruction decoding coupled to runtime state and per-build PRNG seeds.
+- **Keyed 2-Round SPN S-Box Dispatch & Shuffled State Table `S[]`:** Replaces affine opcode formulas with LCG-masked Base85 packed S-Boxes (`inv_sbox`, `spn_s1`, `spn_s2`) and consolidates VM frame state into a per-build shuffled `S[]` table.
+- **Isolated Polymorphic Handlers & 2-Bank Dispatch:** Splits opcodes into 3 variants across ~194 isolated closures (real + realistic decoys without `%8` tells), wrapped in runtime-dependent opaque predicates and randomized branch inversion.
+- **Dynamic Rolling Keystream & Shuffled Payload Chunks:** Couples per-PC instruction decoding (`144` `w1` bitfield layouts, arithmetic-decomposed constants) to `ew1`, Adler-32 integrity diff, and `poison_v`, packed across 4 out-of-order Base85 chunks.
 - **Zero-Lag `v[c]` Lookup Decoding:** Uses a prebuilt byte lookup table for fast payload decoding on Lua 5.1, LuaJIT, and Luau.
-- **Anti-Hook / Anti-Tamper Armor:** Optional `RuntimeChecks`, C-closure dump traps, string metatable guards, concat canary, traceback scanners, and Roblox executor API honeypots (`RobloxAntiTamper` + `SilentPoisoning`).
+- **Anti-Hook / Anti-Tamper / Anti-Sandbox Armor:** Optional `RuntimeChecks`, Pure Lua 5.1 primitive consistency checks (`rawequal`, `setmetatable` `__call`, `pcall` error propagation, `coroutine.status`), C-closure dump traps, string metatable guards, traceback scanners, and Roblox executor API honeypots (`RobloxAntiTamper` + `SilentPoisoning`).
 - **SafeRetryWrapper:** Optional bounded fresh-state payload replay step (`--retry-count=N`, 0..100).
 
 ### 4. Output Format
@@ -106,7 +106,7 @@ lua5.1 azure_obf.lua <input.lua> [options]
 ```text
   -o, --out <file>       Output destination (default: <input>_protected.lua)
   --preset <name>        Protection preset (default: Luraph)
-  --header <text>        Custom comment header (default: AzureVM v6.0.0 header)
+  --header <text>        Custom comment header (default: AzureVM v7.0.0 header)
   --compact              Emit a single physical line, including header
   --retry-count <N>      Payload retries 0..100; also --retry-count=N (Ultra: 3)
   --seed <number>        Integer 1..2147483647 for deterministic compilation

@@ -1,5 +1,41 @@
 # Changelog
 
+## [7.1.0] - 2026-12-14
+
+### Added
+- **Real IR Control Flow Flattening (`src/azurevm/passes/ir_cff.lua`):**
+  - Replaced metadata-only `_cff_states` tagging with genuine IR-level CFG flattening on `proto.instructions` and `proto.blocks`.
+  - Allocates dedicated `state_reg` and `cmp_reg` registers, shuffles basic block layout per build, and dispatches transitions through a shuffled `LOADK` (18-bit `bx` for >256 constants) + `EQ` + `JMP` state machine.
+  - Preserves Lua 5.1/LuaJIT/Luau control-flow semantics across `FORPREP`, `FORLOOP`, `TFORLOOP`, conditional skip opcodes (`EQ`, `LT`, `LE`, `TEST`, `TESTSET`), `LOADBOOL`, `RETURN`, `TAILCALL`, and upvalue closures.
+- **Pure Lua 5.1 Anti-Sandbox Checks (`src/azurevm/vm/runtime.lua`):**
+  - Added runtime primitive consistency checks for `rawequal`, `setmetatable` `__call` dispatch, `pcall(error, ...)` error propagation, and `coroutine.status` `"suspended"` verification while preserving compatibility with minimal sandboxes (`T1_FA6`, `T2_FA6`).
+- **E2E Verification (`tests/e2e/cff_v71_eval.lua`):**
+  - Added dedicated TDD evaluation for real IR CFF lowering and multi-loop/upvalue VM execution across `lua5.1` and `luajit`.
+
+## [7.0.0] - 2026-12-13
+
+### Added
+- **Shuffled State Table `S[]` & 194 Isolated Opaque Handlers (`src/azurevm/vm/generator.lua`):**
+  - Consolidated VM registers and frame state (`R`, `a`, `b`, `c`, `bx`, `sbx`, `kb`, `kc`, `sid`, `cb`, `cc`, `pc`, `top`) into a per-build shuffled state table `S[slot]`.
+  - Split opcode variants and decoy handlers into ~194 isolated closures distributed across 2 dispatch banks (`dtbl0` / `dtbl1`).
+  - Wrapped handlers with runtime-dependent non-linear opaque predicates (`ek`, `S[pc]`) and randomized branch inversion (`then`/`else` flipping with decoy `S[]` mutations).
+  - Eliminated static binary constant signatures (`2199023255552`, `274877906944`, `1048576`, `131072`, `65521`) via arithmetic decomposition.
+
+## [6.2.0] - 2026-12-13
+
+### Added
+- **Packed Encrypted S-Boxes & Checksum-Coupled Keystream (`src/azurevm/vm/generator.lua`, `encoder.lua`):**
+  - Packed `inv_sbox`, `spn_s1`, and `spn_s2` into LCG-masked Base85 strings (zero `{[0]=...}` static tables).
+  - Split encoded payload into 4 shuffled Base85 chunks concatenated out-of-order.
+  - Added 144 `w1` bitfield layouts and coupled `ew1`, Adler-32 diff (`adiff_v`), and `poison_v` into rolling `k1`/`k2` keystream derivation.
+
+## [6.1.0] - 2026-12-13
+
+### Added
+- **3-Variant Polymorphic Splitting & Sealed Exec (`src/azurevm/vm/generator.lua`):**
+  - Expanded opcode splitting to 3 variants per opcode across 2 dispatch banks.
+  - Sealed VM `exec` table with `__metatable = false` and added entry-key coupled string decoding.
+
 ## [6.0.0] - 2026-12-13
 
 ### Changed
