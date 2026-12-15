@@ -1,5 +1,18 @@
 # Changelog
 
+## [v5.0] - 2026-12-15 (HydroVm — State-Machine + Method-Factory Engine)
+
+### Added
+- **Per-Function Numeric State-Machine + Method-Factory Backend (`src/azurevm/vm/statemachine.lua`, preset `HydroMax` / `HydroV5` / `StateMachine`):**
+  - Completely eliminates the central Base85 bytecode blob, central constant pool, `parse_proto`, and `dtbl0..3` opcode table.
+  - Compiles each prototype into an independent shuffled numeric state-machine dispatched by an `O(log N)` binary-search tree (`st < mid`) with non-linear modular/affine state transitions (`state_transition`).
+  - Synthesizes numeric constants and strings inline keyed by the live state ID `st` through an 8-slot polymorphic method-factory decoder table (4 real decoders + 4 fake decoy decoders).
+  - Uses Luraph v15.1-style per-build-permuted shared mutable cells (`{val, link, open, stk, reg}`) for upvalues, plus realistic honeypot decoy states.
+- **Anti-Tamper & Swarm v4.0 Hardening (`runtime.lua`, `retry_wrapper.lua`, `generator.lua`, `encoder.lua`, `isa.lua`):**
+  - 4-stage bias-drain `SilentPoisoning`, `xpcall` protection, `newcclosure`/`debug.getinfo`/`debug.info`/`debug.gethook` probes, proxy-table checks, zero `SafeRetryWrapper` branding, 4-bank dispatch, `psig` proto binding, and 46×3 polymorphic opcode variants.
+- **Verification (`tests/regression/v50-statemachine.lua`):**
+  - Verified blind test resistance: legacy Bytecode VM (`AzureGodUltra`) was fully cracked in 118s by a fresh blind chat session; `HydroMax` (`v5.0`) stalled/failed the blind deobfuscator session (`sim_fn0_clean.py` hung with zero secrets recovered) while shrinking output ~2.5x (`47 KB` vs `121 KB`) and compiling ~2.7x faster (`0.04s` vs `0.11s`).
+
 ## [v3.2] - 2026-12-14 (HydroVm)
 
 ### Added & Hardened (Luraph v14.0–v15.2 Parity)

@@ -336,9 +336,42 @@ local presets = {
 			} },
 		},
 	},
+	-- =====================================================================
+	-- HydroMax (v5.0): Per-Function Numeric State-Machine + Method-Factory
+	-- Zero bytecode stream, zero Base85 blob, zero central constant pool.
+	-- =====================================================================
+	["HydroMax"] = {
+		LuaVersion = "LuaU",
+		VarNamePrefix = "",
+		NameGenerator = "MangledShuffled",
+		PrettyPrint = false,
+		Seed = 0,
+		Steps = {
+			{ Name = "MixedBooleanArithmetic", Settings = { Threshold = 0.7, MaxTransforms = 32 } },
+			{ Name = "OpaquePredicates", Settings = { Threshold = 0.5, MaxPerBlock = 2 } },
+			{ Name = "DeepControlFlowFlattening", Settings = { Threshold = 1.0, MinStatements = 2, ShuffleStates = true, OpaqueDispatch = true, MaxStates = 128 } },
+			{ Name = "SplitStrings", Settings = { MinLength = 3 } },
+			{ Name = "NumbersToExpressions", Settings = { NumberRepresentationMutation = true } },
+			{ Name = "AzureVM", Settings = {
+				Mode = "StateMachine",
+				LuraphVersion = 15,
+				DecoyDensity = 1.5,
+				RuntimeChecks = true,
+				InitializationRetries = 2,
+				MacroFusion = true,
+				RobloxAntiTamper = true,
+				SilentPoisoning = true,
+				HardcodeGlobals = true,
+			} },
+			{ Name = "SafeRetryWrapper", Settings = { RetryCount = 3 } },
+		},
+	},
 }
 
 -- Standard and compatibility aliases
+presets["HydroV5"] = presets["HydroMax"]
+presets["StateMachine"] = presets["HydroMax"]
+presets["v5"] = presets["HydroMax"]
 presets["PureVM"] = presets["AzureUltra"]
 presets["pure"] = presets["AzureUltra"]
 presets["Clean"] = presets["Minify"]

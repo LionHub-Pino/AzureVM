@@ -163,6 +163,9 @@ function Encoder.encode(bundle, isa, options)
     local w_mix  = prng:range(1001, 65535) * 2 + 1
     local k1_sb_mul = prng:range(1001, 65535) * 2 + 1
     local k2_sb_mul = prng:range(1001, 65535) * 2 + 1
+    local psig_mul1 = prng:range(1001, 65535) * 2 + 1
+    local psig_mul2 = prng:range(1001, 65535) * 2 + 1
+    local active_sub_map = isa.sub_map or SUB_MAP
 
     -- 3. Serialize prototypes into binary stream
     -- Placeholder 4 bytes for directory offset
@@ -192,19 +195,24 @@ function Encoder.encode(bundle, isa, options)
         write_u16(pbuf, #p.upvals)
         write_u16(pbuf, #p.children)
 
+        local psig = ((p.num_params or 0) * 131 + (p.is_vararg and 1 or 0) * 257 + (p.max_stack or 2) * 17 + (#p.constants) * 31 + (#p.instructions) * 7 + (#p.upvals) * 19 + (#p.children) * 23) % 65536
+
         -- Constants (strings encrypted with sbox + nonce)
         for c_i = 1, #p.constants do
             local c = p.constants[c_i]
             if c.kind == "nil" then
                 write_u8(pbuf, 0)
+                psig = (psig * 33 + 1) % 65536
             elseif c.kind == "bool" then
                 write_u8(pbuf, 1)
                 write_u8(pbuf, c.val and 1 or 0)
+                psig = (psig * 33 + (c.val and 3 or 2)) % 65536
             elseif c.kind == "num" then
                 write_u8(pbuf, 2)
                 local is_nz = c.is_neg_zero or (c.val == 0 and 1 / c.val == -math.huge)
                 write_u8(pbuf, is_nz and 1 or 0)
                 write_f64(pbuf, c.val)
+                psig = (psig * 33 + (is_nz and 5 or 4)) % 65536
             elseif c.kind == "str" then
                 write_u8(pbuf, 3)
                 local str_val = c.val or ""
@@ -212,6 +220,7 @@ function Encoder.encode(bundle, isa, options)
                 local nonce = prng:range(1, 2000000000)
                 write_u32(pbuf, slen)
                 write_u32(pbuf, nonce)
+                psig = (psig * 33 + (slen + (nonce % 256)) % 256 + 7) % 65536
                 local s_enc = {}
                 for j = 1, slen do
                     local k = (nonce + (entry_key % 256) + j * str_c1 + (j * j) * str_c2) % 256
@@ -227,11 +236,13 @@ function Encoder.encode(bundle, isa, options)
             local u = p.upvals[u_i]
             write_u8(pbuf, u.in_stack and 1 or 0)
             write_u16(pbuf, u.idx or 0)
+            psig = (psig * 33 + (u.in_stack and 1 or 0) * 29 + (u.idx or 0)) % 65536
         end
 
         -- Children IDs
         for ch_i = 1, #p.children do
             write_u32(pbuf, p.children[ch_i])
+            psig = (psig * 33 + (p.children[ch_i] % 256)) % 65536
         end
 
         -- Instructions (encrypted per-PC with PRF(entry_key, pc))
@@ -247,7 +258,7 @@ function Encoder.encode(bundle, isa, options)
             local c = (inst.c or 0) % 512
             local kb = inst.kb and 1 or 0
             local kc = inst.kc and 1 or 0
-            local sub_id = (inst.sub_op and SUB_MAP[inst.sub_op]) or 0
+            local sub_id = (inst.sub_op and active_sub_map[inst.sub_op]) or 0
 
             local bx_sbx = 0
             if inst.sbx ~= nil then
@@ -280,10 +291,10 @@ function Encoder.encode(bundle, isa, options)
 
             local sb_val = inv_sbox[(pc + (entry_key % 256)) % 256]
             local kh_add = p.enc_key_hash or 0
-            local k1 = ((entry_key % 65536) * k1_c1 + pc * k1_c2 + sb_val * k1_sb_mul + kh_add) % POW41
+            local k1 = ((entry_key % 65536) * k1_c1 + pc * k1_c2 + sb_val * k1_sb_mul + kh_add + psig * psig_mul1) % POW41
             local ew1 = (w1 + k1) % POW41
 
-            local k2 = ((entry_key % 65536) * k2_c1 + pc * k2_c2 + (ew1 % 65536) * w_mix + sb_val * k2_sb_mul + kh_add) % POW38
+            local k2 = ((entry_key % 65536) * k2_c1 + pc * k2_c2 + (ew1 % 65536) * w_mix + sb_val * k2_sb_mul + kh_add + psig * psig_mul2) % POW38
             local ew2 = (w2 + k2) % POW38
 
             write_u48(pbuf, ew1)
@@ -344,6 +355,8 @@ function Encoder.encode(bundle, isa, options)
         k2_c2      = k2_c2,
         k1_sb_mul  = k1_sb_mul,
         k2_sb_mul  = k2_sb_mul,
+        psig_mul1  = psig_mul1,
+        psig_mul2  = psig_mul2,
         str_c1     = str_c1,
         str_c2     = str_c2,
         w_mix      = w_mix,

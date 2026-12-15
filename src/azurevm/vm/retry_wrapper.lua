@@ -56,7 +56,7 @@ function RetryWrapper.wrap(source, count, is_compact, seed_val)
     local _tp, _err, _sel, _sh, _unp, _xc, _pc, _pck, _a, _b, _last, _try, _call, _res, _fn_p =
         rvar(), rvar(), rvar(), rvar(), rvar(), rvar(), rvar(), rvar(), rvar(), rvar(), rvar(), rvar(), rvar(), rvar(), rvar()
 
-    local err_msg_raw = "SafeRetryWrapper requires pcall or xpcall"
+    local err_msg_raw = "runtime unavailable"
     local fn_str_raw  = "function"
     local uq_str_raw  = "unpack required"
     local str_key = prng:range(17, 239)

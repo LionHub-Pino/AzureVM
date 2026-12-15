@@ -79,6 +79,16 @@ function ISA.new(seed_val)
     local pattern_idx = prng:range(1, #shift_patterns)
     local layout = shift_patterns[pattern_idx]
 
+    -- Per-build randomized sub-op IDs (1..15, fits in sid radix 16)
+    local sub_ops = { "EQ", "LT", "LE", "ADD", "SUB", "MUL", "DIV", "MOD", "POW" }
+    local sub_ids = {}
+    for i = 1, 15 do sub_ids[i] = i end
+    prng:shuffle(sub_ids)
+    local sub_map = {}
+    for i, sname in ipairs(sub_ops) do
+        sub_map[sname] = sub_ids[i]
+    end
+
     return {
         seed = prng.seed,
         op_map = op_map,
@@ -88,6 +98,7 @@ function ISA.new(seed_val)
         pattern_idx = pattern_idx,
         w1_fields = w1_fields,
         w2_fields = w2_fields,
+        sub_map = sub_map,
     }
 end
 
